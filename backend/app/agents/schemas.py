@@ -52,8 +52,18 @@ class Evidence(BaseModel):
     citizen_feedback: str
 
 
+SESSION = Field(
+    default=None,
+    max_length=200,
+    pattern=r"^[\x20-\x7e]+$",
+    description="Chat conversation id. Traces of one conversation are grouped by it.",
+)
+
+
 class IntakeIn(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1)
+    session_id: str | None = SESSION
+    channel: Literal["text", "voice"] = "text"
     draft: Draft | None = None
     language_hint: Language | None = None
 
@@ -71,6 +81,7 @@ class IntakeOut(BaseModel):
 
 
 class SubmitIn(BaseModel):
+    session_id: str | None = SESSION
     draft: Draft
     original_text: str = Field(min_length=5)
     transcript: str | None = None

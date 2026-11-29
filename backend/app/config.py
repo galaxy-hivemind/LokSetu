@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -28,7 +29,9 @@ class Settings(BaseSettings):
     # LLM for intake extraction and classification: "auto" (gemini when a key is set),
     # "gemini", or "rules" (offline heuristics + kNN over retrieved cases).
     llm_provider: str = "auto"
-    llm_model: str = "gemini-2.5-flash"
+    llm_model: str = "gemini-3.5-flash"
+    # Tried in order when the primary model is overloaded (503/504) or rate limited (429).
+    llm_fallback_models: str = "gemini-3.5-flash-lite,gemini-3.1-flash-lite"
 
     # Policy gate thresholds (Category Master flags always take precedence).
     confidence_threshold: float = 0.85
@@ -38,10 +41,28 @@ class Settings(BaseSettings):
     sarvam_api_key: str | None = None
     sarvam_stt_model: str = "saarika:v2.5"
 
+    # Duplicate grouping: score = 0.6*semantic + 0.25*location + 0.15*time within the window.
+    dedup_threshold: float = 0.75
+    dedup_window_days: int = 7
+
+    # Proactive SLA scan. 0 disables the background scheduler (the scan endpoint still works).
+    sla_scan_minutes: int = 15
+    sla_risk_threshold: float = 0.70
+    # Exposes /demo/* helpers (age a case, force a scan) for recorded demos. Never in production.
+    demo_mode: bool = False
+
     # Observability (Langfuse). Tracing is disabled when keys are missing.
     langfuse_public_key: str | None = None
     langfuse_secret_key: str | None = None
-    langfuse_host: str = "https://cloud.langfuse.com"
+    # Region URL: https://cloud.langfuse.com (EU) or https://us.cloud.langfuse.com (US).
+    # Both LANGFUSE_BASE_URL (current name) and LANGFUSE_HOST (older name) are accepted.
+    langfuse_host: str = Field(
+        default="https://cloud.langfuse.com",
+        validation_alias=AliasChoices("LANGFUSE_BASE_URL", "LANGFUSE_HOST"),
+    )
+    # Keeps test and demo traces out of production dashboards and evaluations.
+    langfuse_environment: str = "development"
+    app_version: str = "0.1.0"
 
     # Outbound automation: when set, every dispatched webhook is also POSTed here (e.g. n8n).
     n8n_webhook_url: str | None = None

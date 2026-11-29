@@ -1,20 +1,34 @@
 """LokSetu API: the mock grievance CMS that LokSetu's agents read from and act on."""
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 
-from app.api import agent, grievances, ops, reference
+from app.api import agent, grievances, insights, ops, reference
 from app.config import get_settings
 from app.db import SessionLocal, engine, init_db
 from app.models import Category, HistoryCase
 from app.observability import init_tracing, langfuse_enabled, shutdown_tracing
+from app.scheduler import start_scheduler, stop_scheduler
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("loksetu")
+
+
+def _embed_in_background() -> None:
+    from app.embeddings import embed_history
+
+    try:
+        with SessionLocal() as db:
+            count = embed_history(db)
+        if count:
+            log.info("Embedded %d history cases", count)
+    except Exception:
+        log.exception("Embedding history failed; it will resume on the next start")
 
 
 @asynccontextmanager
@@ -23,16 +37,21 @@ async def lifespan(_: FastAPI):
     init_tracing()
     settings = get_settings()
     if settings.auto_seed:
-        from app.embeddings import embed_history
         from app.seed import is_seeded, seed
 
         with SessionLocal() as db:
             if not is_seeded(db):
                 log.info("Seeding from %s: %s", settings.data_dir, seed(db))
-            embedded = embed_history(db)
-            if embedded:
-                log.info("Embedded %d history cases", embedded)
+            # Real embeddings are rate limited on free API tiers, so finish them in the background.
+            if settings.resolved_embedding_provider == "hash":
+                _embed_in_background()  # instant and offline
+            else:
+                threading.Thread(
+                    target=_embed_in_background, name="embed-history", daemon=True
+                ).start()
+    start_scheduler()
     yield
+    stop_scheduler()
     shutdown_tracing()
 
 
@@ -50,6 +69,7 @@ app.include_router(agent.router)
 app.include_router(reference.router)
 app.include_router(grievances.router)
 app.include_router(ops.router)
+app.include_router(insights.router)
 
 
 @app.get("/health", tags=["meta"])

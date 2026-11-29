@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.embeddings import get_embedder
 from app.models import Category, Department, HistoryCase
-from app.observability import observe
+from app.observability import annotate, root_observe, trace_text
 from app.schemas import (
     CategoryOut,
     DepartmentOut,
@@ -70,9 +70,16 @@ def list_history(
 
 
 @router.post("/history/search", response_model=HistorySearchOut, tags=["history"])
-@observe(name="rag.history_search")
+@root_observe(name="search-history", as_type="retriever", capture_input=False, capture_output=False)
 def search_history(body: HistorySearchIn, db: Session = Depends(get_db)):
     """Top-k semantically similar past cases (Case Memory / RAG)."""
+    annotate(
+        input={
+            "query": trace_text(body.query),
+            "k": body.k,
+            "filters": body.model_dump(exclude={"query", "k"}),
+        }
+    )
     embedder = get_embedder()
     matches = search_similar(
         db,
@@ -82,6 +89,7 @@ def search_history(body: HistorySearchIn, db: Session = Depends(get_db)):
         taluka=body.taluka,
         embedder=embedder,
     )
+    annotate(output=[{"id": m.case.grievance_id, "similarity": m.similarity} for m in matches])
     return HistorySearchOut(
         embedding_model=embedder.name,
         matches=[HistoryMatchOut(similarity=m.similarity, case=m.case) for m in matches],

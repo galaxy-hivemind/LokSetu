@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.db import is_postgres
 from app.embeddings import Embedder, get_embedder
 from app.models import HistoryCase
+from app.observability import observation, trace_text
 
 
 @dataclass
@@ -30,7 +31,11 @@ def search_similar(
     embedder: Embedder | None = None,
 ) -> list[Match]:
     embedder = embedder or get_embedder()
-    qvec = embedder.embed_query(query)
+    with observation(
+        "embed-query", as_type="embedding", model=embedder.name, input=trace_text(query)
+    ) as emb:
+        qvec = embedder.embed_query(query)
+        emb.update(output={"dimensions": len(qvec)})
 
     stmt = select(HistoryCase).where(
         HistoryCase.embedding.is_not(None), HistoryCase.embedding_model == embedder.name

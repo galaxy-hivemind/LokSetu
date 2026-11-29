@@ -30,6 +30,7 @@ def intake(body: IntakeIn, db: Session = Depends(get_db)):
 async def voice(
     audio: UploadFile = File(...),
     language: str | None = Form(default=None, pattern="^(en|hi|mr)$"),
+    session_id: str | None = Form(default=None, max_length=200),
     db: Session = Depends(get_db),
 ):
     data = await audio.read()
@@ -48,6 +49,8 @@ async def voice(
         IntakeIn(
             messages=[ChatMessage(role="user", text=transcript.text)],
             language_hint=transcript.language or language,
+            session_id=session_id,
+            channel="voice",
         ),
     )
     return VoiceOut(

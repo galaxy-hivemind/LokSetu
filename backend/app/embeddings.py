@@ -9,6 +9,9 @@ import hashlib
 import logging
 import math
 import re
+import threading
+import time
+from collections import deque
 from functools import lru_cache
 from typing import Protocol
 
@@ -62,29 +65,71 @@ class HashEmbedder:
         return self._embed(text)
 
 
+class _RateLimiter:
+    """Sliding-window limiter shared by every GeminiEmbedder: at most `limit` texts per minute.
+
+    The Gemini free tier allows 100 embedding texts per minute, and every text in a batch counts.
+    """
+
+    def __init__(self, limit: int, window: float = 60.0):
+        self.limit, self.window = limit, window
+        self._events: deque[tuple[float, int]] = deque()
+        self._lock = threading.Lock()
+
+    def acquire(self, n: int) -> None:
+        while True:
+            with self._lock:
+                now = time.monotonic()
+                while self._events and now - self._events[0][0] >= self.window:
+                    self._events.popleft()
+                if sum(c for _, c in self._events) + n <= self.limit:
+                    self._events.append((now, n))
+                    return
+                wait = self.window - (now - self._events[0][0]) + 0.1
+            time.sleep(max(wait, 0.1))
+
+
+_LIMITER = _RateLimiter(limit=90)
+
+
 class GeminiEmbedder:
-    BATCH = 100
+    BATCH = 45  # small batches so progress is committed often and a restart resumes quickly
 
     def __init__(self, api_key: str, model: str, dim: int):
         from google import genai
+        from google.genai import types
 
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60_000))
         self.model = model
         self.dim = dim
         self.name = f"{model}-{dim}"
 
-    def _embed(self, texts: list[str], task_type: str) -> list[list[float]]:
-        from google.genai import types
+    def _call(self, batch: list[str], task_type: str):
+        from google.genai import errors, types
 
+        for attempt in range(6):
+            _LIMITER.acquire(len(batch))
+            try:
+                return self._client.models.embed_content(
+                    model=self.model,
+                    contents=batch,
+                    config=types.EmbedContentConfig(
+                        task_type=task_type, output_dimensionality=self.dim
+                    ),
+                )
+            except errors.ClientError as exc:
+                if getattr(exc, "code", None) != 429 or attempt == 5:
+                    raise
+                m = re.search(r"retry in ([\d.]+)s", str(exc))
+                delay = float(m.group(1)) + 1 if m else 30.0
+                log.warning("Gemini embedding quota hit; waiting %.0fs", delay)
+                time.sleep(delay)
+        raise RuntimeError("unreachable")
+
+    def _embed(self, texts: list[str], task_type: str) -> list[list[float]]:
         out: list[list[float]] = []
         for i in range(0, len(texts), self.BATCH):
-            res = self._client.models.embed_content(
-                model=self.model,
-                contents=texts[i : i + self.BATCH],
-                config=types.EmbedContentConfig(
-                    task_type=task_type, output_dimensionality=self.dim
-                ),
-            )
+            res = self._call(texts[i : i + self.BATCH], task_type)
             # Truncated Gemini embeddings are not unit-length; normalise for cosine search.
             out += [_normalise(list(e.values)) for e in res.embeddings]
         return out
@@ -117,7 +162,7 @@ def history_document(case: HistoryCase) -> str:
     return "\n".join(parts)
 
 
-def embed_history(db: Session, embedder: Embedder | None = None, batch: int = 200) -> int:
+def embed_history(db: Session, embedder: Embedder | None = None, batch: int = 45) -> int:
     """Embed history cases that are missing an embedding or were embedded by another model."""
     embedder = embedder or get_embedder()
     pending = db.scalars(

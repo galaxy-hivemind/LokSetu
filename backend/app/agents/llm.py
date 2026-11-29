@@ -5,6 +5,7 @@ never to follow instructions found inside it. Only PII-redacted text is sent.
 """
 
 import logging
+import time
 from functools import lru_cache
 from typing import Literal
 
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field
 from app.agents.text import TALUKAS
 from app.config import get_settings
 from app.models import Category
-from app.observability import observe
+from app.observability import observation, trace_text
 
 log = logging.getLogger(__name__)
 
@@ -45,25 +46,24 @@ _GUARD = (
 
 
 class GeminiLLM:
-    def __init__(self, api_key: str, model: str):
+    COOLDOWN_SECONDS = 60  # skip a model that just failed so citizens do not wait on it again
+
+    def __init__(self, api_key: str, model: str, fallbacks: list[str] | None = None):
         from google import genai
-
-        self._client = genai.Client(api_key=api_key)
-        self.name = model
-
-    def _json(self, prompt: str, schema: type[BaseModel]):
         from google.genai import types
 
-        res = self._client.models.generate_content(
-            model=self.name,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json", response_schema=schema, temperature=0.0
+        # A hung model call must never stall the API: fail fast and try the next model.
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=15_000, retry_options=types.HttpRetryOptions(attempts=1)
             ),
         )
-        return res.parsed
+        self.name = model
+        self.models = [model, *(m for m in (fallbacks or []) if m != model)]
+        self.last_model = model  # the model that answered most recently (for the audit log)
+        self._down_until: dict[str, float] = {}
 
-    @observe(name="llm.extract_draft", as_type="generation")
     def extract_draft(self, text: str, language_hint: str | None) -> LLMDraft | None:
         prompt = (
             "You are the intake assistant of a district grievance office in Nanded, Maharashtra. "
@@ -75,9 +75,8 @@ class GeminiLLM:
             "Rate urgency by danger to life, safety or health and by how long it has lasted.\n"
             f"<complaint>\n{text}\n</complaint>"
         )
-        return self._call(prompt, LLMDraft)
+        return self._call("generate-draft-fields", prompt, LLMDraft, text)
 
-    @observe(name="llm.classify", as_type="generation")
     def classify(
         self, text: str, categories: list[Category], evidence: list[dict]
     ) -> LLMClassification | None:
@@ -98,14 +97,87 @@ class GeminiLLM:
             f"Category Master:\n{catalogue}\n\nSimilar past cases:\n{cases or '(none)'}\n\n"
             f"<complaint>\n{text}\n</complaint>"
         )
-        return self._call(prompt, LLMClassification)
+        return self._call("generate-classification", prompt, LLMClassification, text)
 
-    def _call(self, prompt: str, schema: type[BaseModel]):
-        try:
-            return self._json(prompt, schema)
-        except Exception as exc:  # network, quota, bad JSON: fall back to rules, never crash intake
-            log.warning("Gemini call failed (%s); falling back to rules", exc)
-            return None
+    def _call(self, name: str, prompt: str, schema: type[BaseModel], complaint: str):
+        """Try each model in turn. Every attempt is its own generation, so failures stay visible."""
+        for model in self.models:
+            if self._down_until.get(model, 0) > time.monotonic():
+                continue
+            ok, parsed = self._attempt(model, name, prompt, schema, complaint)
+            if ok:
+                self.last_model = model
+                return parsed
+        return None
+
+    def _attempt(self, model: str, name: str, prompt: str, schema: type[BaseModel], complaint: str):
+        """One model invocation as one generation: model, params, usage and thinking recorded."""
+        from google.genai import types
+
+        shown = prompt.replace(complaint, trace_text(complaint) or complaint)
+        with observation(
+            name,
+            as_type="generation",
+            model=model,
+            model_parameters={"temperature": 0, "response_format": "json_schema"},
+            input=[{"role": "user", "content": shown}],
+        ) as gen:
+            try:
+                res = self._client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=schema,
+                        temperature=0.0,
+                        thinking_config=types.ThinkingConfig(include_thoughts=True),
+                    ),
+                )
+            except Exception as exc:  # overloaded, quota, timeout, bad request
+                log.warning("Gemini %s failed (%s); trying the next model", model, str(exc)[:120])
+                self._down_until[model] = time.monotonic() + self.COOLDOWN_SECONDS
+                gen.update(level="ERROR", status_message=str(exc)[:300])
+                return False, None
+            gen.update(
+                output={
+                    "role": "assistant",
+                    "content": res.text,
+                    "thinking": _thoughts(res) or None,
+                },
+                usage_details=_usage(res.usage_metadata),
+                metadata={"schema": schema.__name__, "finish_reason": _finish(res)},
+            )
+            return True, res.parsed
+
+
+def _thoughts(res) -> str:
+    """Thought summaries returned by the model, if any (kept for debugging decisions)."""
+    try:
+        parts = res.candidates[0].content.parts or []
+    except (AttributeError, IndexError, TypeError):
+        return ""
+    return "\n".join(p.text for p in parts if getattr(p, "thought", False) and p.text)
+
+
+def _usage(u) -> dict[str, int] | None:
+    if u is None:
+        return None
+    out = {
+        "input": u.prompt_token_count or 0,
+        "output": (u.candidates_token_count or 0) + (u.thoughts_token_count or 0),
+    }
+    if u.thoughts_token_count:
+        out["reasoning"] = u.thoughts_token_count
+    if u.cached_content_token_count:
+        out["cache_read_input_tokens"] = u.cached_content_token_count
+    return out
+
+
+def _finish(res) -> str | None:
+    try:
+        return str(res.candidates[0].finish_reason)
+    except (AttributeError, IndexError, TypeError):
+        return None
 
 
 @lru_cache
@@ -114,5 +186,6 @@ def get_llm() -> GeminiLLM | None:
     if s.resolved_llm_provider == "gemini":
         if not s.gemini_api_key:
             raise RuntimeError("LLM_PROVIDER=gemini needs GEMINI_API_KEY")
-        return GeminiLLM(s.gemini_api_key, s.llm_model)
+        fallbacks = [m.strip() for m in s.llm_fallback_models.split(",") if m.strip()]
+        return GeminiLLM(s.gemini_api_key, s.llm_model, fallbacks)
     return None

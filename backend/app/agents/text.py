@@ -133,5 +133,15 @@ HUMAN_EXTRA = {
 }
 
 
+GROUPED = {
+    "en": "Your complaint {ref} is linked with {n} other report(s) about the same issue and is "
+    "being handled together. Each report keeps its own reference number.",
+    "hi": "आपकी शिकायत {ref} उसी समस्या की {n} अन्य शिकायतों से जोड़ी गई है और साथ में निपटाई जा "
+    "रही है। हर शिकायत का अपना संदर्भ क्रमांक रहेगा।",
+    "mr": "तुमची तक्रार {ref} याच समस्येच्या {n} इतर तक्रारींशी जोडली आहे आणि एकत्र हाताळली जात "
+    "आहे. प्रत्येक तक्रारीचा स्वतःचा संदर्भ क्रमांक कायम राहील.",
+}
+
+
 def lang(language: str) -> str:
     return language if language in {"en", "hi", "mr"} else "en"

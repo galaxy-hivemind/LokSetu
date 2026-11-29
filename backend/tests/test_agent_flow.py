@@ -85,6 +85,7 @@ def test_routine_case_is_auto_routed_with_full_trail(client):
         "create_grievance",
         "policy_decision",
         "assign_department",
+        "set_priority",
         "notify_citizen",
     ]
     assert all(a["actor"] == "AI_SYSTEM" and a["model"] and a["reasoning"] for a in audit)

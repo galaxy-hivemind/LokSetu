@@ -3,7 +3,8 @@
 Two graphs share the same retrieval and classification nodes:
 
   intake  : extract -> retrieve -> classify -> respond      (builds the draft the citizen confirms)
-  submit  : retrieve -> classify -> decide -> file -> notify (runs after the citizen confirms)
+  submit  : retrieve -> classify -> decide -> file -> dedup -> prioritise -> notify
+            (runs after the citizen confirms)
 
 The submit graph recomputes retrieval and classification on the server, so a client can never
 forge the confidence or category the policy gate relies on. The gate itself is plain code in
@@ -12,7 +13,6 @@ confidence and reasoning.
 """
 
 from collections import defaultdict
-from datetime import UTC
 from typing import Any, TypedDict
 
 from langchain_core.runnables import RunnableConfig
@@ -20,7 +20,7 @@ from langgraph.graph import END, START, StateGraph
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import actions, policy
+from app import actions, dedup, policy, priority, sla
 from app.agents import text as T
 from app.agents.llm import get_llm
 from app.agents.schemas import (
@@ -33,8 +33,17 @@ from app.agents.schemas import (
     SubmitOut,
     Suggestion,
 )
-from app.models import Actor, Category, Department, Grievance
-from app.observability import annotate, current_trace_id, observe
+from app.models import Actor, Category, Department, Grievance, as_utc
+from app.observability import (
+    annotate,
+    current_trace_id,
+    observe,
+    propagate,
+    root_observe,
+    score,
+    trace_text,
+    withhold_content,
+)
 from app.schemas import ActorContext, GrievanceCreate, GrievanceOut
 from app.vector_search import Match, search_similar
 
@@ -46,9 +55,22 @@ def _db(config: RunnableConfig) -> Session:
     return config["configurable"]["db"]
 
 
+def _ids(matches: list[Match]) -> list[str]:
+    return [m.case.grievance_id for m in matches]
+
+
+def _traced_draft(draft: dict) -> dict:
+    """The draft as it appears in traces: free text is withheld for sensitive complaints."""
+    return {
+        **draft,
+        "description": trace_text(draft.get("description")),
+        "summary": trace_text(draft.get("summary")),
+    }
+
+
 def _model_name() -> str:
     llm = get_llm()
-    return llm.name if llm else RULES_MODEL
+    return getattr(llm, "last_model", None) or llm.name if llm else RULES_MODEL
 
 
 # ---------------------------------------------------------------- shared helpers
@@ -143,6 +165,7 @@ class _State(TypedDict, total=False):
     suggestion: dict
     decision: dict
     grievance_id: int
+    incident_id: int
     notification: str
     reply: str
     ready: bool
@@ -151,7 +174,7 @@ class _State(TypedDict, total=False):
 # ---------------------------------------------------------------- nodes
 
 
-@observe(name="agent.intake.extract", capture_input=False, capture_output=False)
+@observe(name="extract-complaint-draft", as_type="chain", capture_input=False, capture_output=False)
 def extract_node(state: _State, config: RunnableConfig) -> dict:
     text, red = state["user_text"], state["redacted_text"]
     hint = state.get("language_hint")
@@ -176,6 +199,8 @@ def extract_node(state: _State, config: RunnableConfig) -> dict:
             urgency=T.guess_urgency(text),
             summary=red[:140],
         )
+    if draft.locality.strip().lower() == (draft.taluka or "").strip().lower():
+        draft.locality = ""  # the model repeated the taluka; keep only a real locality
     prev = state.get("prev_draft") or {}
     draft.taluka = draft.taluka or prev.get("taluka")
     draft.locality = draft.locality or prev.get("locality", "")
@@ -183,11 +208,17 @@ def extract_node(state: _State, config: RunnableConfig) -> dict:
         draft.missing_details.append("taluka")
     if draft.taluka:
         draft.missing_details = [m for m in draft.missing_details if m != "taluka"]
-    annotate(output=draft.model_dump(), metadata={"llm": _model_name()})
+    annotate(
+        input={"text": trace_text(red), "language_hint": hint},
+        output=_traced_draft(draft.model_dump()),
+        metadata={"llm": _model_name(), "used_llm": out is not None},
+    )
     return {"draft": draft.model_dump()}
 
 
-@observe(name="agent.rag.retrieve", capture_input=False, capture_output=False)
+@observe(
+    name="retrieve-similar-cases", as_type="retriever", capture_input=False, capture_output=False
+)
 def retrieve_node(state: _State, config: RunnableConfig) -> dict:
     db = _db(config)
     draft = state.get("draft") or {}
@@ -196,7 +227,7 @@ def retrieve_node(state: _State, config: RunnableConfig) -> dict:
         query = f"{draft['description']}\n{query}"
     matches = search_similar(db, query, k=5)
     annotate(
-        input={"query": query},
+        input={"query": trace_text(query), "k": 5},
         output=[
             {"id": m.case.grievance_id, "cat": m.case.category_id, "sim": m.similarity}
             for m in matches
@@ -205,32 +236,37 @@ def retrieve_node(state: _State, config: RunnableConfig) -> dict:
     return {"matches": matches}
 
 
-@observe(name="agent.classify", capture_input=False, capture_output=False)
+@observe(name="classify-category", as_type="chain", capture_input=False, capture_output=False)
 def classify_node(state: _State, config: RunnableConfig) -> dict:
     s = _classify(_db(config), state["redacted_text"], state["matches"])
-    annotate(output=s.model_dump())
+    annotate(
+        input={"text": trace_text(state["redacted_text"]), "evidence_ids": _ids(state["matches"])},
+        output=s.model_dump(),
+    )
     update: dict[str, Any] = {"suggestion": s.model_dump()}
     if state.get("draft") is not None:
         update["draft"] = {**state["draft"], "category_id": s.category_id}
     return update
 
 
-@observe(name="agent.intake.respond", capture_input=False, capture_output=False)
+@observe(name="compose-reply", as_type="span", capture_input=False, capture_output=False)
 def respond_node(state: _State, config: RunnableConfig) -> dict:
     draft = Draft(**state["draft"])
     sug = Suggestion(**state["suggestion"])
     lg = T.lang(draft.language)
     if not draft.taluka:
         reply = T.ASK_TALUKA[lg].format(examples=", ".join(T.TALUKAS[:4]))
+        annotate(input={"missing": draft.missing_details}, output={"reply": reply, "ready": False})
         return {"reply": reply, "ready": False}
     place = ", ".join(p for p in (draft.locality, draft.taluka) if p)
     reply = T.CONFIRM[lg].format(
         category=f"{sug.category} / {sug.subcategory}", place=place, urgency=draft.urgency
     )
+    annotate(input={"missing": draft.missing_details}, output={"reply": reply, "ready": True})
     return {"reply": reply, "ready": True}
 
 
-@observe(name="agent.policy.decide", capture_input=False, capture_output=False)
+@observe(name="apply-policy-gate", as_type="guardrail", capture_input=False, capture_output=False)
 def decide_node(state: _State, config: RunnableConfig) -> dict:
     db = _db(config)
     sub = state["submit"]
@@ -273,7 +309,7 @@ def decide_node(state: _State, config: RunnableConfig) -> dict:
     }
 
 
-@observe(name="agent.action.file", capture_input=False, capture_output=False)
+@observe(name="file-grievance", as_type="chain", capture_input=False, capture_output=False)
 def file_node(state: _State, config: RunnableConfig) -> dict:
     db = _db(config)
     sub = state["submit"]
@@ -312,16 +348,101 @@ def file_node(state: _State, config: RunnableConfig) -> dict:
     )
     actions.record_policy(db, g, decision, ctx, ai_summary=draft.summary, sentiment=draft.sentiment)
     actions.assign_department(db, g, ctx, force_human=decision.requires_human)
+    annotate(
+        input={
+            "category_id": draft.category_id,
+            "taluka": draft.taluka,
+            "policy": decision.rule_id,
+        },
+        output={
+            "ref_no": g.ref_no,
+            "status": g.status,
+            "department_id": g.department_id,
+            "assignee": g.assignee,
+        },
+    )
     return {"grievance_id": g.id}
 
 
-@observe(name="agent.action.notify", capture_input=False, capture_output=False)
+def _ctx(conf: float, reasoning: str, model: str | None = None) -> ActorContext:
+    return ActorContext(
+        actor=Actor.AI_SYSTEM, model=model or _model_name(), confidence=conf, reasoning=reasoning
+    )
+
+
+@observe(name="group-duplicates", as_type="chain", capture_input=False, capture_output=False)
+def dedup_node(state: _State, config: RunnableConfig) -> dict:
+    db = _db(config)
+    g = db.get(Grievance, state["grievance_id"])
+    conf = g.classification_confidence or 0.0
+    ctx = _ctx(conf, "Duplicate check by meaning, place and time", "dedup-v1")
+    incident = dedup.group_grievance(db, g, ctx)
+    annotate(
+        input={"ref_no": g.ref_no, "category_id": g.category_id, "taluka": g.taluka},
+        output={
+            "incident_id": incident.id if incident else None,
+            "grouped_with": [m.ref_no for m in incident.grievances if m.id != g.id]
+            if incident
+            else [],
+        },
+    )
+    if incident is None:
+        return {}
+    members = incident.grievances
+    for m in members:
+        others = len(members) - 1
+        lg = T.lang(m.language)
+        actions.notify_citizen(
+            db,
+            m,
+            "WHATSAPP" if m.citizen_contact else "IN_APP",
+            T.GROUPED[lg].format(ref=m.ref_no, n=others),
+            _ctx(1.0, "Template update: grievance grouped into an incident", "template"),
+        )
+    return {"incident_id": incident.id}
+
+
+@observe(name="score-priority", as_type="chain", capture_input=False, capture_output=False)
+def priority_node(state: _State, config: RunnableConfig) -> dict:
+    db = _db(config)
+    g = db.get(Grievance, state["grievance_id"])
+    cat = db.get(Category, g.category_id)
+    members = g.incident.grievances if g.incident else [g]
+    citizens = dedup.distinct_citizens(g.incident) if g.incident else 1
+    risk = sla.initial_risk(db, g)
+    for m in members:  # the incident grew, so everyone's affected-population factor changes
+        res = priority.score_priority(m, cat, citizens)
+        reasoning = (
+            f"Priority {res.score:.0f}/100 = severity {res.factors['severity']} + urgency "
+            f"{res.factors['urgency']} + affected population {res.factors['affected_population']} "
+            f"+ vulnerability {res.factors['vulnerability']}. Estimated SLA breach risk "
+            f"{risk.risk:.0%}: {risk.basis}."
+        )
+        ctx = _ctx(m.classification_confidence or 0.0, reasoning, "priority-score-v1")
+        actions.set_priority(db, m, res, ctx, breach_risk=risk.risk if m.id == g.id else None)
+    db.commit()
+    annotate(
+        input={"ref_no": g.ref_no, "distinct_citizens_in_incident": citizens},
+        output={
+            "score": g.priority_score,
+            "priority": g.priority,
+            "factors": g.priority_factors,
+            "breach_risk": risk.risk,
+            "risk_basis": risk.basis,
+        },
+    )
+    return {}
+
+
+@observe(
+    name="send-registration-update", as_type="chain", capture_input=False, capture_output=False
+)
 def notify_node(state: _State, config: RunnableConfig) -> dict:
     db = _db(config)
     g = db.get(Grievance, state["grievance_id"])
     dept = db.get(Department, g.department_id)
     lg = T.lang(g.language)
-    due = g.sla_due_at.astimezone(UTC).strftime("%d %b %Y")
+    due = as_utc(g.sla_due_at).strftime("%d %b %Y")
     extra = T.HUMAN_EXTRA[lg] if g.policy_decision == policy.HUMAN_REVIEW else ""
     message = T.REGISTERED[lg].format(
         ref=g.ref_no, dept=dept.department_name, date=due, extra=extra
@@ -334,6 +455,10 @@ def notify_node(state: _State, config: RunnableConfig) -> dict:
     )
     channel = "WHATSAPP" if g.citizen_contact else "IN_APP"
     actions.notify_citizen(db, g, channel, message, ctx)
+    annotate(
+        input={"ref_no": g.ref_no, "channel": channel, "language": g.language},
+        output={"message": message},
+    )
     return {"notification": message}
 
 
@@ -361,6 +486,8 @@ def _build_submit():
         ("classify", classify_node),
         ("decide", decide_node),
         ("file", file_node),
+        ("dedup", dedup_node),
+        ("prioritise", priority_node),
         ("notify", notify_node),
     ]:
         g.add_node(name, fn)
@@ -368,7 +495,9 @@ def _build_submit():
     g.add_edge("retrieve", "classify")
     g.add_edge("classify", "decide")
     g.add_edge("decide", "file")
-    g.add_edge("file", "notify")
+    g.add_edge("file", "dedup")
+    g.add_edge("dedup", "prioritise")
+    g.add_edge("prioritise", "notify")
     g.add_edge("notify", END)
     return g.compile()
 
@@ -380,59 +509,119 @@ SUBMIT_GRAPH = _build_submit()
 # ---------------------------------------------------------------- entry points
 
 
-@observe(name="agent.intake", capture_input=False, capture_output=False)
+@root_observe(name="intake-complaint", as_type="agent", capture_input=False, capture_output=False)
 def run_intake(db: Session, body: IntakeIn) -> IntakeOut:
+    """One conversation turn. All turns of a conversation share `session_id`."""
     user_text = "\n".join(m.text for m in body.messages if m.role == "user")
     redacted = T.redact_pii(user_text)
-    annotate(input={"text": redacted}, metadata={"language_hint": body.language_hint})
-    state = INTAKE_GRAPH.invoke(
-        {
-            "user_text": user_text,
-            "redacted_text": redacted,
-            "language_hint": body.language_hint,
-            "prev_draft": body.draft.model_dump() if body.draft else None,
-        },
-        config={"configurable": {"db": db}},
-    )
-    out = IntakeOut(
-        reply=state["reply"],
-        draft=Draft(**state["draft"]),
-        ready_for_confirmation=state["ready"],
-        suggestion=Suggestion(**state["suggestion"]),
-        evidence=_evidence(state["matches"]),
-        llm=_model_name(),
-        trace_id=current_trace_id(),
-    )
-    annotate(output={"reply": out.reply, "draft": out.draft.model_dump()})
+    with (
+        withhold_content(T.safety_signal(user_text)),
+        propagate(
+            session_id=body.session_id,
+            tags=["intake"],
+            metadata={"channel": body.channel, "language_hint": body.language_hint or "none"},
+        ),
+    ):
+        # Trace input/output is what a reviewer needs at a glance: the citizen's message in,
+        # the agent's reply out.
+        annotate(input=trace_text(redacted))
+        state = INTAKE_GRAPH.invoke(
+            {
+                "user_text": user_text,
+                "redacted_text": redacted,
+                "language_hint": body.language_hint,
+                "prev_draft": body.draft.model_dump() if body.draft else None,
+            },
+            config={"configurable": {"db": db}},
+        )
+        out = IntakeOut(
+            reply=state["reply"],
+            draft=Draft(**state["draft"]),
+            ready_for_confirmation=state["ready"],
+            suggestion=Suggestion(**state["suggestion"]),
+            evidence=_evidence(state["matches"]),
+            llm=_model_name(),
+            trace_id=current_trace_id(),
+        )
+        annotate(
+            output=out.reply,
+            metadata={
+                "language": out.draft.language,
+                "taluka": out.draft.taluka or "unknown",
+                "suggested_category": out.suggestion.category_id,
+                "confidence": out.suggestion.confidence,
+                "ready_for_confirmation": out.ready_for_confirmation,
+                "model": out.llm,
+            },
+        )
     return out
 
 
-@observe(name="agent.submit", capture_input=False, capture_output=False)
+@root_observe(name="submit-grievance", as_type="agent", capture_input=False, capture_output=False)
 def run_submit(db: Session, body: SubmitIn) -> SubmitOut:
     if not body.citizen_confirmed:
         raise ValueError("The citizen must confirm the draft before it is submitted")
     if not body.draft.taluka:
         raise ValueError("A taluka is required")
     redacted = T.redact_pii(body.original_text)
-    annotate(input={"text": redacted, "category": body.draft.category_id})
-    state = SUBMIT_GRAPH.invoke(
-        {
-            "user_text": body.original_text,
-            "redacted_text": redacted,
-            "submit": body.model_dump(mode="json"),
-        },
-        config={"configurable": {"db": db}},
-    )
-    g = db.get(Grievance, state["grievance_id"])
-    decision = policy.PolicyDecision(**state["decision"])
-    out = SubmitOut(
-        grievance=GrievanceOut.model_validate(g),
-        policy=PolicyOut(**decision.as_dict()),
-        suggestion=Suggestion(**state["suggestion"]),
-        evidence=_evidence(state["matches"]),
-        notification=state["notification"],
-        llm=_model_name(),
-        trace_id=current_trace_id(),
-    )
-    annotate(output={"ref_no": g.ref_no, "policy": decision.as_dict(), "status": g.status})
+    chosen = db.get(Category, body.draft.category_id) if body.draft.category_id else None
+    sensitive_text = T.safety_signal(body.original_text) or bool(chosen and chosen.sensitive)
+    with (
+        withhold_content(sensitive_text),
+        propagate(
+            session_id=body.session_id,
+            tags=["submit"],
+            metadata={"language": body.draft.language, "taluka": body.draft.taluka},
+        ),
+    ):
+        annotate(input=trace_text(redacted))
+        state = SUBMIT_GRAPH.invoke(
+            {
+                "user_text": body.original_text,
+                "redacted_text": redacted,
+                "submit": body.model_dump(mode="json"),
+            },
+            config={"configurable": {"db": db}},
+        )
+        g = db.get(Grievance, state["grievance_id"])
+        decision = policy.PolicyDecision(**state["decision"])
+        sug = Suggestion(**state["suggestion"])
+        out = SubmitOut(
+            grievance=GrievanceOut.model_validate(g),
+            policy=PolicyOut(**decision.as_dict()),
+            suggestion=sug,
+            evidence=_evidence(state["matches"]),
+            notification=state["notification"],
+            llm=_model_name(),
+            trace_id=current_trace_id(),
+        )
+        annotate(
+            output={
+                "ref_no": g.ref_no,
+                "status": g.status,
+                "decision": decision.decision,
+                "policy_rule": decision.rule_id,
+                "reason": decision.reason,
+                "department_id": g.department_id,
+                "priority": g.priority,
+                "incident_id": g.incident_id,
+            },
+            metadata={
+                "category_id": g.category_id,
+                "confidence": g.classification_confidence,
+                "sensitive": g.sensitive,
+                "model": out.llm,
+                "evidence_ids": _ids(state["matches"]),
+            },
+        )
+        # Scores make routing quality filterable and chartable in Langfuse.
+        score(
+            out.trace_id,
+            "policy-auto-routed",
+            float(not decision.requires_human),
+            "BOOLEAN",
+            comment=f"{decision.rule_id}: {decision.reason}",
+        )
+        score(out.trace_id, "classification-confidence", float(g.classification_confidence or 0))
+        score(out.trace_id, "sensitive-case", float(g.sensitive), "BOOLEAN")
     return out

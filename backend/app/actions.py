@@ -24,7 +24,7 @@ from app.models import (
     Status,
     WebhookEvent,
 )
-from app.observability import current_trace_id, observe
+from app.observability import annotate, current_trace_id, observe, score
 from app.schemas import ActorContext, GrievanceCreate
 
 log = logging.getLogger(__name__)
@@ -64,7 +64,7 @@ def _next_ref_no(db: Session) -> str:
     return f"LS-{year}-{seq:06d}"
 
 
-@observe(name="action.create_grievance", capture_input=False, capture_output=False)
+@observe(name="create-grievance", as_type="tool", capture_input=False, capture_output=False)
 def create_grievance(db: Session, data: GrievanceCreate) -> Grievance:
     if not data.citizen_confirmed_draft:
         raise ValueError("The citizen must confirm the structured draft before a ticket is created")
@@ -104,7 +104,7 @@ def create_grievance(db: Session, data: GrievanceCreate) -> Grievance:
     return g
 
 
-@observe(name="action.record_policy", capture_input=False, capture_output=False)
+@observe(name="record-policy-decision", as_type="tool", capture_input=False, capture_output=False)
 def record_policy(
     db: Session,
     g: Grievance,
@@ -138,7 +138,7 @@ def record_policy(
     return g
 
 
-@observe(name="action.assign_department", capture_input=False, capture_output=False)
+@observe(name="assign-department", as_type="tool", capture_input=False, capture_output=False)
 def assign_department(
     db: Session,
     g: Grievance,
@@ -184,7 +184,7 @@ def assign_department(
     return g
 
 
-@observe(name="action.update_status", capture_input=False, capture_output=False)
+@observe(name="update-status", as_type="tool", capture_input=False, capture_output=False)
 def update_status(
     db: Session, g: Grievance, target: Status, ctx: ActorContext, note: str | None = None
 ) -> Grievance:
@@ -198,7 +198,7 @@ def update_status(
     return g
 
 
-@observe(name="action.citizen_confirm", capture_input=False, capture_output=False)
+@observe(name="confirm-resolution", as_type="tool", capture_input=False, capture_output=False)
 def citizen_confirm(
     db: Session, g: Grievance, note: str | None, citizen_id: str | None
 ) -> Grievance:
@@ -215,10 +215,12 @@ def citizen_confirm(
         db, ctx, "citizen_confirm", g.id, before=before, after={**_snapshot(g), "note": note}
     )
     db.commit()
+    # Citizen feedback becomes a score on the trace that routed the case.
+    score(g.trace_id, "citizen-confirmed-resolution", 1, "BOOLEAN")
     return g
 
 
-@observe(name="action.citizen_dispute", capture_input=False, capture_output=False)
+@observe(name="dispute-resolution", as_type="tool", capture_input=False, capture_output=False)
 def citizen_dispute(
     db: Session, g: Grievance, note: str | None, citizen_id: str | None
 ) -> Grievance:
@@ -234,6 +236,7 @@ def citizen_dispute(
         db, ctx, "citizen_dispute", g.id, before=before, after={**_snapshot(g), "note": note}
     )
     db.flush()
+    score(g.trace_id, "citizen-confirmed-resolution", 0, "BOOLEAN")
     escalate(
         db,
         g,
@@ -244,7 +247,7 @@ def citizen_dispute(
     return g
 
 
-@observe(name="action.escalate", capture_input=False, capture_output=False)
+@observe(name="escalate-case", as_type="tool", capture_input=False, capture_output=False)
 def escalate(
     db: Session,
     g: Grievance,
@@ -274,7 +277,7 @@ def escalate(
     return alert
 
 
-@observe(name="action.notify_citizen", capture_input=False, capture_output=False)
+@observe(name="notify-citizen", as_type="tool", capture_input=False, capture_output=False)
 def notify_citizen(
     db: Session, g: Grievance, channel: str, message: str, ctx: ActorContext
 ) -> NotificationOutbox:
@@ -288,7 +291,7 @@ def notify_citizen(
     return note
 
 
-@observe(name="action.dispatch_webhook", capture_input=False, capture_output=False)
+@observe(name="dispatch-webhook", as_type="tool", capture_input=False, capture_output=False)
 def dispatch_webhook(
     db: Session, dept: Department, event: str, g: Grievance | None, payload: dict
 ) -> WebhookEvent:
@@ -314,4 +317,30 @@ def dispatch_webhook(
             log.warning("n8n forward failed: %s", exc)
             evt.delivery_status = "FORWARD_FAILED"
     db.add(evt)
+    annotate(
+        input={"event": event, "mock_webhook_id": dept.mock_webhook_id, "forwarded": bool(url)},
+        output={"delivery_status": evt.delivery_status},
+    )
     return evt
+
+
+@observe(name="set-priority", as_type="tool", capture_input=False, capture_output=False)
+def set_priority(
+    db: Session, g: Grievance, result, ctx: ActorContext, breach_risk: float | None = None
+) -> Grievance:
+    """Store the holistic priority score and its factors (never raw submission volume)."""
+    before = {"priority": g.priority, "priority_score": g.priority_score}
+    g.priority = result.label
+    g.priority_score = result.score
+    g.priority_factors = result.factors
+    if breach_risk is not None:
+        g.breach_risk = breach_risk
+    audit.record(
+        db,
+        ctx,
+        "set_priority",
+        g.id,
+        before=before,
+        after={"priority": g.priority, "score": result.score, "factors": result.factors},
+    )
+    return g
