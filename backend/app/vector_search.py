@@ -1,0 +1,58 @@
+"""Top-k similar-case retrieval over the mock grievance history.
+
+Postgres uses pgvector's cosine distance operator; SQLite falls back to numpy in memory
+(fine for the 800-row dev corpus).
+"""
+
+from dataclasses import dataclass
+
+import numpy as np
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from app.db import is_postgres
+from app.embeddings import Embedder, get_embedder
+from app.models import HistoryCase
+
+
+@dataclass
+class Match:
+    case: HistoryCase
+    similarity: float
+
+
+def search_similar(
+    db: Session,
+    query: str,
+    k: int = 5,
+    category_id: str | None = None,
+    taluka: str | None = None,
+    embedder: Embedder | None = None,
+) -> list[Match]:
+    embedder = embedder or get_embedder()
+    qvec = embedder.embed_query(query)
+
+    stmt = select(HistoryCase).where(
+        HistoryCase.embedding.is_not(None), HistoryCase.embedding_model == embedder.name
+    )
+    if category_id:
+        stmt = stmt.where(HistoryCase.category_id == category_id)
+    if taluka:
+        stmt = stmt.where(HistoryCase.taluka == taluka)
+
+    if is_postgres():
+        distance = text("history_cases.embedding <=> CAST(:qvec AS vector)").bindparams(
+            qvec="[" + ",".join(f"{v:.7f}" for v in qvec) + "]"
+        )
+        rows = db.execute(
+            stmt.add_columns(distance.label("distance")).order_by(text("distance")).limit(k)
+        )
+        return [Match(case=row[0], similarity=round(1.0 - float(row[1]), 4)) for row in rows]
+
+    cases = db.scalars(stmt).all()
+    if not cases:
+        return []
+    matrix = np.asarray([c.embedding for c in cases], dtype=np.float32)
+    sims = matrix @ np.asarray(qvec, dtype=np.float32)
+    top = np.argsort(-sims)[:k]
+    return [Match(case=cases[i], similarity=round(float(sims[i]), 4)) for i in top]

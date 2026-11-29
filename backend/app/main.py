@@ -1,0 +1,71 @@
+"""LokSetu API: the mock grievance CMS that LokSetu's agents read from and act on."""
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import func, select
+
+from app.api import grievances, ops, reference
+from app.config import get_settings
+from app.db import SessionLocal, engine, init_db
+from app.models import Category, HistoryCase
+from app.observability import init_tracing, langfuse_enabled, shutdown_tracing
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("loksetu")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    init_tracing()
+    settings = get_settings()
+    if settings.auto_seed:
+        from app.embeddings import embed_history
+        from app.seed import is_seeded, seed
+
+        with SessionLocal() as db:
+            if not is_seeded(db):
+                log.info("Seeding from %s: %s", settings.data_dir, seed(db))
+            embedded = embed_history(db)
+            if embedded:
+                log.info("Embedded %d history cases", embedded)
+    yield
+    shutdown_tracing()
+
+
+app = FastAPI(
+    title="LokSetu Mock Grievance CMS",
+    version="0.1.0",
+    description=(
+        "Mock backend for the HackFusion 4 agentic grievance redressal system. "
+        "All data is synthetic. Contacts and webhook IDs are non-operational placeholders."
+    ),
+    lifespan=lifespan,
+)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.include_router(reference.router)
+app.include_router(grievances.router)
+app.include_router(ops.router)
+
+
+@app.get("/health", tags=["meta"])
+def health():
+    s = get_settings()
+    with SessionLocal() as db:
+        categories = db.scalar(select(func.count()).select_from(Category))
+        history = db.scalar(select(func.count()).select_from(HistoryCase))
+        embedded = db.scalar(
+            select(func.count()).select_from(HistoryCase).where(HistoryCase.embedding.is_not(None))
+        )
+    return {
+        "status": "ok",
+        "database": engine.dialect.name,
+        "categories": categories,
+        "history_cases": history,
+        "history_embedded": embedded,
+        "embedding_provider": s.resolved_embedding_provider,
+        "langfuse_enabled": langfuse_enabled(),
+    }

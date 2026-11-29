@@ -1,0 +1,248 @@
+"""Pydantic request/response models for the mock CMS API."""
+
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models import Actor, Priority, Status
+
+Channel = Literal["EMAIL", "WHATSAPP", "SMS", "IN_APP"]
+Language = Literal["en", "hi", "mr"]
+
+
+class ORM(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ActorContext(BaseModel):
+    """Who is performing an action. AI_SYSTEM requires model, confidence and reasoning."""
+
+    actor: Actor
+    actor_id: str | None = None
+    model: str | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    reasoning: str | None = None
+    policy_rule: str | None = None
+
+
+# ---------------------------------------------------------------- reference data
+
+
+class DepartmentOut(ORM):
+    department_id: str
+    department_name: str
+    service_scope: str
+    jurisdiction_type: str
+    jurisdiction_talukas: list[str]
+    contact_email_demo: str
+    contact_channel: str
+    mock_webhook_id: str
+    is_real_contact: bool
+
+
+class CategoryOut(ORM):
+    category_id: str
+    category: str
+    subcategory: str
+    responsible_department_id: str
+    responsible_department: str
+    default_assignee: str
+    sla_days: int
+    sensitive: bool
+    identity_hiding: bool
+    default_priority: str
+    auto_resolution_allowed: bool
+    policy_note: str
+
+
+class HistoryCaseOut(ORM):
+    grievance_id: str
+    complaint_text: str
+    category_id: str
+    category: str
+    subcategory: str
+    department_id: str
+    taluka: str
+    locality: str
+    submission_date: date
+    resolution_date: date | None
+    resolution_days: int | None
+    status: str
+    resolution_text: str
+    citizen_feedback: str
+    priority: str
+    sla_days: int
+    sensitive: bool
+    resolution_actor: str
+
+
+class HistorySearchIn(BaseModel):
+    query: str = Field(min_length=3)
+    k: int = Field(default=5, ge=1, le=20)
+    category_id: str | None = None
+    taluka: str | None = None
+
+
+class HistoryMatchOut(BaseModel):
+    similarity: float
+    case: HistoryCaseOut
+
+
+class HistorySearchOut(BaseModel):
+    embedding_model: str
+    matches: list[HistoryMatchOut]
+    note: str = "Retrieved cases are supporting evidence, not the decision."
+
+
+# ---------------------------------------------------------------- grievances
+
+
+class GrievanceCreate(BaseModel):
+    """A citizen-confirmed draft. The Intake Agent (M2) produces this from chat or voice."""
+
+    original_text: str = Field(min_length=5)
+    transcript: str | None = None
+    description: str | None = None
+    language: Language = "en"
+    category_id: str
+    taluka: str
+    locality: str = ""
+    urgency: Priority = Priority.MEDIUM
+    citizen_name: str | None = None
+    citizen_contact: str | None = None
+    citizen_confirmed_draft: bool = Field(
+        description="The citizen confirmed the structured draft. Required before a ticket exists."
+    )
+    classification_confidence: float | None = Field(default=None, ge=0, le=1)
+    ctx: ActorContext = ActorContext(actor=Actor.CITIZEN)
+
+
+class GrievanceOut(ORM):
+    id: int
+    ref_no: str
+    language: str
+    original_text: str
+    transcript: str | None
+    description: str
+    taluka: str
+    locality: str
+    urgency: str
+    citizen_name: str | None
+    citizen_contact: str | None
+    category_id: str
+    department_id: str
+    assignee: str | None
+    sensitive: bool
+    identity_hiding: bool
+    auto_resolution_allowed: bool
+    priority: str
+    priority_score: float | None
+    priority_factors: dict | None
+    classification_confidence: float | None
+    policy_decision: str | None
+    policy_rule: str | None
+    ai_summary: str | None
+    sentiment: str | None
+    breach_risk: float | None
+    status: str
+    escalated: bool
+    citizen_confirmed: bool
+    sla_due_at: datetime
+    incident_id: int | None
+    trace_id: str | None
+    trace_url: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AssignIn(BaseModel):
+    department_id: str | None = Field(default=None, description="Defaults to the master mapping")
+    assignee: str | None = Field(default=None, description="Defaults to the master assignee")
+    ctx: ActorContext
+
+
+class StatusIn(BaseModel):
+    status: Status
+    note: str | None = None
+    ctx: ActorContext
+
+
+class EscalateIn(BaseModel):
+    reason: str = Field(min_length=3)
+    level: Literal["SUPERVISOR", "DISTRICT"] = "SUPERVISOR"
+    ctx: ActorContext
+
+
+class CitizenFeedbackIn(BaseModel):
+    note: str | None = None
+    citizen_id: str | None = None
+
+
+class NotifyIn(BaseModel):
+    channel: Channel = "WHATSAPP"
+    message: str = Field(min_length=1)
+    ctx: ActorContext
+
+
+# ---------------------------------------------------------------- other resources
+
+
+class IncidentOut(ORM):
+    id: int
+    category_id: str
+    taluka: str
+    locality: str
+    summary: str
+    status: str
+    created_at: datetime
+    grievance_refs: list[str] = []
+
+
+class AlertOut(ORM):
+    id: int
+    grievance_id: int | None
+    incident_id: int | None
+    kind: str
+    level: str
+    message: str
+    raised_by: str
+    acknowledged: bool
+    created_at: datetime
+
+
+class AuditOut(ORM):
+    id: int
+    grievance_id: int | None
+    actor: str
+    actor_id: str | None
+    action: str
+    model: str | None
+    confidence: float | None
+    reasoning: str | None
+    policy_rule: str | None
+    before: dict | None
+    after: dict | None
+    trace_id: str | None
+    timestamp: datetime
+
+
+class NotificationOut(ORM):
+    id: int
+    grievance_id: int
+    channel: str
+    language: str
+    message: str
+    created_at: datetime
+
+
+class WebhookEventOut(ORM):
+    id: int
+    direction: str
+    mock_webhook_id: str
+    event: str
+    grievance_id: int | None
+    payload: dict
+    forwarded_to: str | None
+    delivery_status: str
+    created_at: datetime

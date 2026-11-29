@@ -1,0 +1,282 @@
+"""Backend actions shared by the API and (from M2) the Action Agent's tools.
+
+Every function writes an audit entry and is traced, so an agent calling these as tools
+produces the Intake -> Policy -> Action trace judges expect.
+"""
+
+import logging
+from datetime import UTC, datetime, timedelta
+
+import httpx
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app import audit
+from app.config import get_settings
+from app.lifecycle import check_transition
+from app.models import (
+    Actor,
+    Alert,
+    Category,
+    Department,
+    Grievance,
+    NotificationOutbox,
+    Status,
+    WebhookEvent,
+)
+from app.observability import current_trace_id, observe
+from app.schemas import ActorContext, GrievanceCreate
+
+log = logging.getLogger(__name__)
+
+
+class NotFound(LookupError):
+    pass
+
+
+def _snapshot(g: Grievance) -> dict:
+    return {
+        "status": g.status,
+        "department_id": g.department_id,
+        "assignee": g.assignee,
+        "escalated": g.escalated,
+        "citizen_confirmed": g.citizen_confirmed,
+    }
+
+
+def get_category(db: Session, category_id: str) -> Category:
+    cat = db.get(Category, category_id)
+    if cat is None:
+        raise NotFound(f"Unknown category_id {category_id}")
+    return cat
+
+
+def get_department(db: Session, department_id: str) -> Department:
+    dept = db.get(Department, department_id)
+    if dept is None:
+        raise NotFound(f"Unknown department_id {department_id}")
+    return dept
+
+
+def _next_ref_no(db: Session) -> str:
+    year = datetime.now(UTC).year
+    seq = (db.scalar(select(func.max(Grievance.id))) or 0) + 1
+    return f"LS-{year}-{seq:06d}"
+
+
+@observe(name="action.create_grievance", capture_input=False, capture_output=False)
+def create_grievance(db: Session, data: GrievanceCreate) -> Grievance:
+    if not data.citizen_confirmed_draft:
+        raise ValueError("The citizen must confirm the structured draft before a ticket is created")
+    cat = get_category(db, data.category_id)
+    dept = get_department(db, cat.responsible_department_id)
+    if dept.jurisdiction_talukas and data.taluka not in dept.jurisdiction_talukas:
+        raise ValueError(f"Taluka '{data.taluka}' is outside {dept.department_name}'s jurisdiction")
+
+    now = datetime.now(UTC)
+    g = Grievance(
+        ref_no=_next_ref_no(db),
+        citizen_name=data.citizen_name,
+        citizen_contact=data.citizen_contact,
+        language=data.language,
+        original_text=data.original_text,
+        transcript=data.transcript,
+        description=data.description or data.original_text,
+        taluka=data.taluka,
+        locality=data.locality,
+        urgency=data.urgency,
+        category_id=cat.category_id,
+        department_id=dept.department_id,
+        # Policy flags are copied from the Category Master, the source of truth.
+        sensitive=cat.sensitive,
+        identity_hiding=cat.identity_hiding,
+        auto_resolution_allowed=cat.auto_resolution_allowed,
+        priority=cat.default_priority,
+        classification_confidence=data.classification_confidence,
+        status=Status.SUBMITTED,
+        sla_due_at=now + timedelta(days=cat.sla_days),
+        trace_id=current_trace_id(),
+    )
+    db.add(g)
+    db.flush()
+    audit.record(db, data.ctx, "create_grievance", g.id, after=_snapshot(g))
+    db.commit()
+    return g
+
+
+@observe(name="action.assign_department", capture_input=False, capture_output=False)
+def assign_department(
+    db: Session,
+    g: Grievance,
+    ctx: ActorContext,
+    department_id: str | None = None,
+    assignee: str | None = None,
+) -> Grievance:
+    cat = get_category(db, g.category_id)
+    dept = get_department(db, department_id or cat.responsible_department_id)
+    before = _snapshot(g)
+    g.department_id = dept.department_id
+    g.assignee = assignee or (
+        cat.default_assignee
+        if dept.department_id == cat.responsible_department_id
+        else f"{dept.department_name} - Duty Officer (Demo)"
+    )
+    # Sensitive / identity-hiding / non-auto categories always wait for a human.
+    needs_human = g.sensitive or g.identity_hiding or not g.auto_resolution_allowed
+    target = Status.HUMAN_REVIEW if needs_human else Status.ROUTED
+    if g.status in (Status.SUBMITTED, Status.REOPENED) or (
+        g.status == Status.HUMAN_REVIEW
+        and target == Status.ROUTED
+        and ctx.actor == Actor.HUMAN_OFFICER
+    ):
+        check_transition(g, target, ctx.actor)
+        g.status = target
+    audit.record(db, ctx, "assign_department", g.id, before=before, after=_snapshot(g))
+    dispatch_webhook(
+        db,
+        dept,
+        "WORK_ORDER_CREATED",
+        g,
+        {
+            "ref_no": g.ref_no,
+            "category_id": g.category_id,
+            "assignee": g.assignee,
+            "sla_due_at": g.sla_due_at.isoformat(),
+            "priority": g.priority,
+        },
+    )
+    db.commit()
+    return g
+
+
+@observe(name="action.update_status", capture_input=False, capture_output=False)
+def update_status(
+    db: Session, g: Grievance, target: Status, ctx: ActorContext, note: str | None = None
+) -> Grievance:
+    check_transition(g, target, ctx.actor, note)
+    before = _snapshot(g)
+    g.status = target
+    audit.record(
+        db, ctx, "update_status", g.id, before=before, after={**_snapshot(g), "note": note}
+    )
+    db.commit()
+    return g
+
+
+@observe(name="action.citizen_confirm", capture_input=False, capture_output=False)
+def citizen_confirm(
+    db: Session, g: Grievance, note: str | None, citizen_id: str | None
+) -> Grievance:
+    if g.status != Status.RESOLVED_PENDING_CONFIRMATION:
+        raise ValueError("Only a case marked resolved can be confirmed")
+    ctx = ActorContext(actor=Actor.CITIZEN, actor_id=citizen_id)
+    before = _snapshot(g)
+    g.citizen_confirmed = True
+    if not g.sensitive:
+        # Sensitive cases stay open until a human officer closes them.
+        check_transition(g, Status.CLOSED, Actor.CITIZEN)
+        g.status = Status.CLOSED
+    audit.record(
+        db, ctx, "citizen_confirm", g.id, before=before, after={**_snapshot(g), "note": note}
+    )
+    db.commit()
+    return g
+
+
+@observe(name="action.citizen_dispute", capture_input=False, capture_output=False)
+def citizen_dispute(
+    db: Session, g: Grievance, note: str | None, citizen_id: str | None
+) -> Grievance:
+    """A dispute reopens the case automatically and escalates it."""
+    if g.status not in (Status.RESOLVED_PENDING_CONFIRMATION, Status.CLOSED):
+        raise ValueError("Only a resolved or closed case can be disputed")
+    ctx = ActorContext(actor=Actor.CITIZEN, actor_id=citizen_id)
+    before = _snapshot(g)
+    check_transition(g, Status.REOPENED, Actor.CITIZEN)
+    g.status = Status.REOPENED
+    g.citizen_confirmed = False
+    audit.record(
+        db, ctx, "citizen_dispute", g.id, before=before, after={**_snapshot(g), "note": note}
+    )
+    db.flush()
+    escalate(
+        db,
+        g,
+        ActorContext(actor=Actor.SYSTEM_SCHEDULER, reasoning="Citizen disputed the resolution"),
+        reason=f"Citizen disputed resolution: {note or 'no reason given'}",
+        kind="DISPUTE",
+    )
+    return g
+
+
+@observe(name="action.escalate", capture_input=False, capture_output=False)
+def escalate(
+    db: Session,
+    g: Grievance,
+    ctx: ActorContext,
+    reason: str,
+    level: str = "SUPERVISOR",
+    kind: str = "ESCALATION",
+) -> Alert:
+    before = _snapshot(g)
+    g.escalated = True
+    alert = Alert(
+        grievance_id=g.id,
+        incident_id=g.incident_id,
+        kind=kind,
+        level=level,
+        message=f"{g.ref_no}: {reason}",
+        raised_by=ctx.actor,
+    )
+    db.add(alert)
+    audit.record(db, ctx, "escalate", g.id, before=before, after={**_snapshot(g), "reason": reason})
+    coord = db.get(Department, "D020")  # District Grievance Coordination Cell
+    for dept in {get_department(db, g.department_id), coord} - {None}:
+        dispatch_webhook(
+            db, dept, f"{kind}_RAISED", g, {"ref_no": g.ref_no, "reason": reason, "level": level}
+        )
+    db.commit()
+    return alert
+
+
+@observe(name="action.notify_citizen", capture_input=False, capture_output=False)
+def notify_citizen(
+    db: Session, g: Grievance, channel: str, message: str, ctx: ActorContext
+) -> NotificationOutbox:
+    """Simulated notification: written to the outbox, never sent to a real contact."""
+    note = NotificationOutbox(
+        grievance_id=g.id, channel=channel, language=g.language, message=message
+    )
+    db.add(note)
+    audit.record(db, ctx, "notify_citizen", g.id, after={"channel": channel, "message": message})
+    db.commit()
+    return note
+
+
+@observe(name="action.dispatch_webhook", capture_input=False, capture_output=False)
+def dispatch_webhook(
+    db: Session, dept: Department, event: str, g: Grievance | None, payload: dict
+) -> WebhookEvent:
+    """Log an outbound work order/escalation; also forward it to n8n when configured."""
+    url = get_settings().n8n_webhook_url
+    evt = WebhookEvent(
+        direction="OUT",
+        mock_webhook_id=dept.mock_webhook_id,
+        event=event,
+        grievance_id=g.id if g else None,
+        payload={"department_id": dept.department_id, **payload},
+        forwarded_to=url,
+    )
+    if url:
+        try:
+            resp = httpx.post(
+                url,
+                json={"event": event, "mock_webhook_id": dept.mock_webhook_id, **evt.payload},
+                timeout=5,
+            )
+            evt.delivery_status = f"HTTP_{resp.status_code}"
+        except httpx.HTTPError as exc:
+            log.warning("n8n forward failed: %s", exc)
+            evt.delivery_status = "FORWARD_FAILED"
+    db.add(evt)
+    return evt
