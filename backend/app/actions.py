@@ -104,6 +104,40 @@ def create_grievance(db: Session, data: GrievanceCreate) -> Grievance:
     return g
 
 
+@observe(name="action.record_policy", capture_input=False, capture_output=False)
+def record_policy(
+    db: Session,
+    g: Grievance,
+    decision,
+    ctx: ActorContext,
+    ai_summary: str | None = None,
+    sentiment: str | None = None,
+) -> Grievance:
+    """Store the policy gate's decision and the exact rule on the grievance, and audit it."""
+    before = {"sensitive": g.sensitive, "policy_decision": g.policy_decision}
+    g.policy_decision = decision.decision
+    g.policy_rule = decision.rule_id
+    g.ai_summary = ai_summary
+    g.sentiment = sentiment
+    if decision.sensitive_override:
+        # Rule P6: treat this case as sensitive even though its category is not.
+        g.sensitive = True
+        g.identity_hiding = True
+        g.auto_resolution_allowed = False
+        g.priority = "CRITICAL"
+    audit.record(
+        db,
+        ctx,
+        "policy_decision",
+        g.id,
+        before=before,
+        after=decision.as_dict(),
+        policy_rule=decision.rule_id,
+    )
+    db.commit()
+    return g
+
+
 @observe(name="action.assign_department", capture_input=False, capture_output=False)
 def assign_department(
     db: Session,
@@ -111,6 +145,7 @@ def assign_department(
     ctx: ActorContext,
     department_id: str | None = None,
     assignee: str | None = None,
+    force_human: bool = False,
 ) -> Grievance:
     cat = get_category(db, g.category_id)
     dept = get_department(db, department_id or cat.responsible_department_id)
@@ -122,7 +157,7 @@ def assign_department(
         else f"{dept.department_name} - Duty Officer (Demo)"
     )
     # Sensitive / identity-hiding / non-auto categories always wait for a human.
-    needs_human = g.sensitive or g.identity_hiding or not g.auto_resolution_allowed
+    needs_human = force_human or g.sensitive or g.identity_hiding or not g.auto_resolution_allowed
     target = Status.HUMAN_REVIEW if needs_human else Status.ROUTED
     if g.status in (Status.SUBMITTED, Status.REOPENED) or (
         g.status == Status.HUMAN_REVIEW

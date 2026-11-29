@@ -1,0 +1,70 @@
+"""Agent entry points used by the citizen chat portal."""
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from app import actions, speech
+from app.agents.graph import run_intake, run_submit
+from app.agents.schemas import ChatMessage, IntakeIn, IntakeOut, SubmitIn, SubmitOut, VoiceOut
+from app.db import get_db
+
+router = APIRouter(prefix="/agent", tags=["agent"])
+
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+
+
+@router.post(
+    "/intake",
+    response_model=IntakeOut,
+    summary="Turn a text complaint into a draft; asks a follow-up if details are missing",
+)
+def intake(body: IntakeIn, db: Session = Depends(get_db)):
+    return run_intake(db, body)
+
+
+@router.post(
+    "/voice",
+    response_model=VoiceOut,
+    summary="Transcribe a voice complaint (Marathi/Hindi/English), then run intake",
+)
+async def voice(
+    audio: UploadFile = File(...),
+    language: str | None = Form(default=None, pattern="^(en|hi|mr)$"),
+    db: Session = Depends(get_db),
+):
+    data = await audio.read()
+    if not data or len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(413 if data else 422, "Audio must be between 1 byte and 10 MB")
+    try:
+        transcript = speech.transcribe(
+            data, audio.filename or "audio.webm", audio.content_type or "audio/webm", language
+        )
+    except speech.SpeechUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    if not transcript.text:
+        raise HTTPException(422, "No speech was recognised; please try again")
+    intake_out = run_intake(
+        db,
+        IntakeIn(
+            messages=[ChatMessage(role="user", text=transcript.text)],
+            language_hint=transcript.language or language,
+        ),
+    )
+    return VoiceOut(
+        transcript=transcript.text, detected_language=transcript.language, intake=intake_out
+    )
+
+
+@router.post(
+    "/submit",
+    response_model=SubmitOut,
+    status_code=201,
+    summary="After the citizen confirms the draft: classify, apply the policy gate, route, notify",
+)
+def submit(body: SubmitIn, db: Session = Depends(get_db)):
+    try:
+        return run_submit(db, body)
+    except actions.NotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc

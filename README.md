@@ -10,12 +10,12 @@ An agentic grievance redressal system for **HackFusion 4**. LokSetu turns a subm
 | Milestone | State |
 |---|---|
 | **M1 Foundations**: mock CMS, DB schema, CSV seed, embeddings + vector search, audit log, safety guards, Langfuse wiring | ✅ done |
-| M2 Agent core (LangGraph intake → RAG → classify → policy → action) | next |
-| M3 Dedup, priority, SLA prediction, scheduler | planned |
+| **M2 Agent core**: LangGraph intake → RAG → classify → policy gate → route → notify, voice intake | ✅ done (LLM and voice paths untested against live services) |
+| M3 Dedup, priority, SLA prediction, scheduler | next |
 | M4 Citizen chat + officer console (Next.js) | planned |
 | M5 Polish, deployment, demo | planned |
 
-## Architecture (M1)
+## Architecture
 
 ```
 backend/app/
@@ -31,8 +31,41 @@ backend/app/
   actions.py        create / assign / status / confirm / dispute / escalate / notify / webhook
   audit.py          every write -> audit_log; AI_SYSTEM must give model, confidence, reasoning
   observability.py  Langfuse @observe wrapper, trace ids on grievances and audit rows
-  api/              REST routers
+  policy.py         deterministic policy gate (rules P1-P7), reads the Category Master
+  speech.py         Sarvam speech-to-text client
+  agents/
+    graph.py        LangGraph: intake and submit graphs, traced node by node
+    llm.py          Gemini structured-output calls (extract draft, classify)
+    text.py         language / taluka / urgency / safety heuristics, PII redaction, messages
+    schemas.py      Draft, Suggestion, Evidence, request/response models
+  api/              REST routers (reference, grievances, ops, agent)
 ```
+
+### Agent flow (M2)
+
+```
+POST /agent/intake   extract -> retrieve (top-5 past cases) -> classify -> reply / follow-up
+                     (citizen sees the draft and confirms or edits it)
+POST /agent/submit   retrieve -> classify -> decide (policy gate) -> file -> notify
+POST /agent/voice    speech-to-text (Sarvam) -> the same intake graph
+```
+
+- **The server recomputes** retrieval and classification on submit, so a client cannot forge the category or confidence the gate uses.
+- **Policy gate** (`app/policy.py`, plain code): the first matching rule decides and its id is stored on the grievance and in the audit log.
+
+| Rule | Condition | Decision |
+|---|---|---|
+| P1 | category is `sensitive` | HUMAN_REVIEW |
+| P2 | category is `identity_hiding` | HUMAN_REVIEW |
+| P3 | `auto_resolution_allowed` is false | HUMAN_REVIEW |
+| P6 | safety keywords, a sensitive classifier result, or mostly-sensitive evidence on a routine category | HUMAN_REVIEW, and the case itself becomes sensitive and CRITICAL |
+| P4 | confidence below 0.85 (`CONFIDENCE_THRESHOLD`) | HUMAN_REVIEW |
+| P5 | top two categories closer than 0.10 | HUMAN_REVIEW |
+| P7 | otherwise | AUTO_ROUTE (route and notify; closing still needs the citizen's confirmation) |
+
+- **LLM or rules:** with `GEMINI_API_KEY` the LLM extracts the draft and classifies. Without it (or if a call fails) the app falls back to offline heuristics and a kNN vote over retrieved cases. The offline mode works for English; use Gemini for Marathi/Hindi understanding.
+- **Privacy:** phone numbers, e-mails and Aadhaar-style numbers are stripped before text goes to an LLM or to tracing. Complaint text is sent in a delimited block with an instruction not to follow it.
+- Voice needs `SARVAM_API_KEY`. Without it `/agent/voice` returns 503 and text intake still works.
 
 ### Safety guards (enforced in the backend, covered by tests)
 - The AI can **never close a sensitive case**, never close a case whose category forbids auto-resolution, and never close a case the citizen hasn't confirmed.
@@ -93,7 +126,8 @@ cd backend && uv run pytest
 | GET | `/departments[?taluka=]`, `/departments/{id}` | Department Directory |
 | GET | `/history` | Browse the mock history |
 | POST | `/history/search` | Top-k similar past cases (RAG evidence) |
-| POST | `/grievances` | Create a ticket from a citizen-confirmed draft |
+| POST | `/agent/intake` \| `/agent/voice` \| `/agent/submit` | Agent entry points (draft, voice, confirmed submit) |
+| POST | `/grievances` | Create a ticket from a citizen-confirmed draft (low-level) |
 | GET | `/grievances`, `/grievances/{ref_no or id}` | List / track |
 | POST | `/grievances/{ref}/assign` | Route to the master department; work-order webhook |
 | POST | `/grievances/{ref}/status` | Guarded status change |

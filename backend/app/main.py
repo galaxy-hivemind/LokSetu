@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 
-from app.api import grievances, ops, reference
+from app.api import agent, grievances, ops, reference
 from app.config import get_settings
 from app.db import SessionLocal, engine, init_db
 from app.models import Category, HistoryCase
@@ -46,6 +46,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.include_router(agent.router)
 app.include_router(reference.router)
 app.include_router(grievances.router)
 app.include_router(ops.router)
@@ -67,5 +68,7 @@ def health():
         "history_cases": history,
         "history_embedded": embedded,
         "embedding_provider": s.resolved_embedding_provider,
+        "llm_provider": s.resolved_llm_provider,
+        "voice_enabled": bool(s.sarvam_api_key),
         "langfuse_enabled": langfuse_enabled(),
     }

@@ -220,10 +220,12 @@ stateDiagram-v2
 | P1 | `sensitive == True` | `HUMAN_REVIEW`, **closure blocked for AI** |
 | P2 | `identity_hiding == True` | `HUMAN_REVIEW` + mask PII in the officer view, logs and LLM prompts |
 | P3 | `auto_resolution_allowed == False` | `HUMAN_REVIEW` |
+| P6 | safety signal (keywords, a sensitive classifier result, or mostly-sensitive evidence) on a non-sensitive category | `HUMAN_REVIEW`; the case itself becomes sensitive and CRITICAL |
 | P4 | classification confidence < threshold (default 0.85, configurable) | `HUMAN_REVIEW` (low confidence) |
 | P5 | the top two categories are close (margin < 0.1) | `HUMAN_REVIEW` (ambiguous) |
-| P6 | text matches safety-critical keywords (violence, fire, live wire, child, …) but the classifier chose a non-sensitive category | `HUMAN_REVIEW` (safety override; protects against misclassification) |
 | P7 | otherwise | `AUTO_ROUTE` (eligible for AI-assisted resolution after department and citizen confirmation) |
+
+Evaluation order is P1, P2, P3, P6, P4, P5, P7 (first match wins), so a safety signal is never hidden behind a low-confidence reason.
 
 - **Hard invariant:** `close_grievance()` raises an error if the actor is AI_SYSTEM and the category is sensitive. This is enforced in the backend as well as in the agent (defence in depth).
 - The AI can **never** set the status to `REJECTED`. Only a human officer can, and they must give a reason.

@@ -8,6 +8,9 @@ import pytest
 _tmp = Path(tempfile.mkdtemp(prefix="loksetu-test-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp / 'test.db'}"
 os.environ["EMBEDDING_PROVIDER"] = "hash"
+os.environ["LLM_PROVIDER"] = "rules"
+os.environ["GEMINI_API_KEY"] = ""
+os.environ["SARVAM_API_KEY"] = ""
 os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
 os.environ["N8N_WEBHOOK_URL"] = ""
