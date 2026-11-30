@@ -1,6 +1,7 @@
 """Agent entry points used by the citizen chat portal."""
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app import actions, speech
@@ -72,3 +73,22 @@ def submit(body: SubmitIn, db: Session = Depends(get_db)):
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=speech.MAX_SPOKEN_CHARS)
+    language: str = Field(default="en", pattern="^(en|hi|mr)$")
+
+
+@router.post(
+    "/speak",
+    summary="Read a reply aloud in Marathi, Hindi or English (WAV audio)",
+    response_class=Response,
+    responses={200: {"content": {"audio/wav": {}}}},
+)
+def speak(body: SpeakIn):
+    try:
+        audio = speech.synthesize(body.text, body.language)
+    except speech.SpeechUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})

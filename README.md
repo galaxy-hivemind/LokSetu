@@ -72,7 +72,7 @@ POST /agent/voice    speech-to-text (Sarvam) -> the same intake graph
 
 - **LLM or rules:** with `GEMINI_API_KEY` the LLM extracts the draft and classifies. Without it (or if a call fails) the app falls back to offline heuristics and a kNN vote over retrieved cases. The offline mode works for English; use Gemini for Marathi/Hindi understanding.
 - **Privacy:** phone numbers, e-mails and Aadhaar-style numbers are stripped before text goes to an LLM or to tracing. Complaint text is sent in a delimited block with an instruction not to follow it.
-- Voice needs `SARVAM_API_KEY`. Without it `/agent/voice` returns 503 and text intake still works.
+- Voice needs `SARVAM_API_KEY`. Without it `/agent/voice` returns 503 and text intake still works. The same key powers spoken replies (`POST /agent/speak`, Sarvam Bulbul v3, Marathi, Hindi and English, short replies only, nothing stored); if it fails the browser's own voice reads the reply instead.
 
 ### Proactive layer (M3)
 
@@ -109,6 +109,10 @@ cd frontend && npm install && npm run dev
 
 Open http://localhost:3000: `/citizen` (chat, voice, tracking), `/officer` (queue and case files), `/supervisor` (alerts and bottlenecks). See [frontend/README.md](frontend/README.md). Staff sign in at `/login` (see [Sign-in and roles](#sign-in-and-roles)).
 
+## Deploy
+
+See [docs/DEPLOY.md](docs/DEPLOY.md): the API and Postgres on Render ([`render.yaml`](render.yaml)), the web app on Vercel.
+
 ## Run locally
 
 Requires [uv](https://docs.astral.sh/uv/). With no `DATABASE_URL` it uses SQLite, and with no Gemini key it uses the offline hash embedder.
@@ -129,6 +133,15 @@ Open http://localhost:8000/docs for the interactive API reference. On first star
 
 ### With Postgres + pgvector (Docker)
 
+The whole test suite passes on Postgres 16 with pgvector (CI runs it that way too). To run it yourself against an empty database:
+
+```bash
+docker run -d --name loksetu-pg -e POSTGRES_USER=loksetu -e POSTGRES_PASSWORD=loksetu -e POSTGRES_DB=loksetu -p 5432:5432 pgvector/pgvector:pg16
+cd backend && TEST_DATABASE_URL=postgresql+psycopg://loksetu:loksetu@localhost:5432/loksetu uv run pytest
+```
+
+To run the app in containers:
+
 ```bash
 docker compose up --build
 ```
@@ -148,6 +161,8 @@ Set `GEMINI_API_KEY` in `.env` for multilingual retrieval, so a Marathi or Hindi
 cd backend && uv run pytest
 ```
 
+The suite includes a sweep of the policy gate over all 30 Category Master rows. GitHub Actions (`.github/workflows/ci.yml`) runs ruff and pytest for the backend, and a type check and lint for the frontend, on every push and pull request. No secrets are needed.
+
 ## API overview
 
 | Method | Path | Purpose |
@@ -158,6 +173,7 @@ cd backend && uv run pytest
 | GET | `/history` | Browse the mock history |
 | POST | `/history/search` | Top-k similar past cases (RAG evidence) |
 | POST | `/agent/intake` \| `/agent/voice` \| `/agent/submit` | Agent entry points (draft, voice, confirmed submit) |
+| POST | `/agent/speak` | Read a reply aloud (WAV, Sarvam TTS) |
 | POST | `/grievances` | Create a ticket from a citizen-confirmed draft (low-level) |
 | GET | `/grievances`, `/grievances/{ref_no or id}` | List / track |
 | POST | `/grievances/{ref}/assign` | Route to the master department; work-order webhook |

@@ -1,9 +1,12 @@
-"""Speech-to-text for voice complaints, via Sarvam AI (Marathi, Hindi, English).
+"""Speech for voice complaints, via Sarvam AI (Marathi, Hindi, English).
+
+Speech-to-text brings complaints in; text-to-speech reads replies aloud.
 
 Uses Sarvam's REST API (POST /speech-to-text with the `api-subscription-key` header). Verified
 live with a Hindi WAV clip. Recordings made in a browser are WebM/Opus (or MP4 on Safari).
 """
 
+import base64
 import logging
 from dataclasses import dataclass
 
@@ -13,6 +16,8 @@ from app.config import get_settings
 
 log = logging.getLogger(__name__)
 STT_URL = "https://api.sarvam.ai/speech-to-text"
+TTS_URL = "https://api.sarvam.ai/text-to-speech"
+MAX_SPOKEN_CHARS = 500
 _CODES = {"en": "en-IN", "hi": "hi-IN", "mr": "mr-IN"}
 
 
@@ -73,3 +78,39 @@ def _error_message(res: httpx.Response) -> str:
         return str(err.get("message") if isinstance(err, dict) else err)[:200]
     except ValueError:
         return res.text[:200]
+
+
+def synthesize(text: str, language: str) -> bytes:
+    """Speak `text` in en/hi/mr with Sarvam's Bulbul voice; returns WAV bytes.
+
+    Only short assistant replies are sent (never an access code or contact detail: callers pass
+    chat replies, and the length is capped), and nothing is stored.
+    """
+    s = get_settings()
+    if not s.sarvam_api_key:
+        raise SpeechUnavailable("Spoken replies need SARVAM_API_KEY")
+    text = " ".join(text.split())[:MAX_SPOKEN_CHARS]
+    if not text:
+        raise SpeechUnavailable("Nothing to speak")
+    try:
+        res = httpx.post(
+            TTS_URL,
+            headers={"api-subscription-key": s.sarvam_api_key},
+            json={
+                "text": text,
+                "target_language_code": _CODES.get(language, "en-IN"),
+                "speaker": s.sarvam_tts_speaker,
+                "model": s.sarvam_tts_model,
+            },
+            timeout=30,
+        )
+    except httpx.HTTPError as exc:
+        raise SpeechUnavailable(f"Text-to-speech request failed: {exc}") from exc
+    if res.status_code >= 400:
+        reason = _error_message(res)
+        log.warning("Sarvam text-to-speech returned %s: %s", res.status_code, reason)
+        raise SpeechUnavailable(f"Text-to-speech failed ({res.status_code}): {reason}")
+    try:
+        return base64.b64decode(res.json()["audios"][0])
+    except (KeyError, IndexError, ValueError) as exc:
+        raise SpeechUnavailable("Text-to-speech returned no audio") from exc

@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +17,16 @@ class Settings(BaseSettings):
     # Database: Postgres + pgvector in Docker; SQLite works for local dev and tests.
     database_url: str = f"sqlite:///{REPO_ROOT / 'backend' / 'loksetu.db'}"
     data_dir: Path = REPO_ROOT / "data"
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg_driver(cls, v: str) -> str:
+        """Hosts hand out `postgres://` or `postgresql://`; SQLAlchemy needs the psycopg driver."""
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+psycopg://" + v[len(prefix) :]
+        return v
+
     auto_seed: bool = True
 
     # Embeddings: "gemini", "hash" (offline, deterministic, dev only) or "auto"
@@ -40,6 +50,8 @@ class Settings(BaseSettings):
     # Speech (Sarvam AI): speech-to-text for voice complaints.
     sarvam_api_key: str | None = None
     sarvam_stt_model: str = "saarika:v2.5"
+    sarvam_tts_model: str = "bulbul:v3"
+    sarvam_tts_speaker: str = "priya"
 
     # Duplicate grouping: score = 0.6*semantic + 0.25*location + 0.15*time within the window.
     dedup_threshold: float = 0.75

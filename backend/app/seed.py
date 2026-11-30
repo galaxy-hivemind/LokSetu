@@ -131,10 +131,10 @@ def load_history(db: Session, data_dir: Path) -> int:
 
 def seed(db: Session, data_dir: Path | None = None) -> dict[str, int]:
     data_dir = data_dir or get_settings().data_dir
-    counts = {
-        "departments": load_departments(db, data_dir),
-        "categories": load_categories(db, data_dir),
-    }
+    # Parents first, flushed in order: Postgres enforces the foreign keys (SQLite does not).
+    counts = {"departments": load_departments(db, data_dir)}
+    db.flush()
+    counts["categories"] = load_categories(db, data_dir)
     db.flush()
     counts["history_cases"] = load_history(db, data_dir)
     db.commit()

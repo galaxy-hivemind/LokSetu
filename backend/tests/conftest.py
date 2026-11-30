@@ -7,7 +7,8 @@ import pytest
 
 # Configure before the app is imported: throwaway SQLite, offline embeddings, no tracing.
 _tmp = Path(tempfile.mkdtemp(prefix="loksetu-test-"))
-os.environ["DATABASE_URL"] = f"sqlite:///{_tmp / 'test.db'}"
+# Set TEST_DATABASE_URL (an empty Postgres + pgvector database) to run the whole suite on Postgres.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_tmp / 'test.db'}"
 os.environ["EMBEDDING_PROVIDER"] = "hash"
 os.environ["LLM_PROVIDER"] = "rules"
 os.environ["GEMINI_API_KEY"] = ""

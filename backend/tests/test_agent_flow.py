@@ -303,3 +303,39 @@ def test_speech_clean_content_type_and_error_message(monkeypatch):
         raise AssertionError("expected SpeechUnavailable")
     except speech.SpeechUnavailable as exc:
         assert "400" in str(exc) and "Invalid file type" in str(exc)
+
+
+def test_speak_needs_speech_key(client):
+    r = client.post("/agent/speak", json={"text": "नमस्कार", "language": "mr"})
+    assert r.status_code == 503
+
+
+def test_speak_returns_wav_and_limits_text(client, monkeypatch):
+    seen = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None, **kw):
+        import base64
+
+        seen["body"] = json
+
+        class R:
+            status_code = 200
+
+            def json(self):
+                return {"audios": [base64.b64encode(b"RIFFwav").decode()]}
+
+        return R()
+
+    monkeypatch.setattr("app.speech.httpx.post", fake_post)
+    monkeypatch.setattr(
+        "app.speech.get_settings",
+        lambda: type(
+            "S", (), {"sarvam_api_key": "k", "sarvam_tts_model": "m", "sarvam_tts_speaker": "s"}
+        )(),
+    )
+    r = client.post("/agent/speak", json={"text": "नमस्कार  जग", "language": "mr"})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
+    assert r.content == b"RIFFwav" and seen["body"]["target_language_code"] == "mr-IN"
+    assert seen["body"]["text"] == "नमस्कार जग"
+    assert client.post("/agent/speak", json={"text": "x" * 501}).status_code == 422
+    assert client.post("/agent/speak", json={"text": "hi", "language": "fr"}).status_code == 422

@@ -7,7 +7,7 @@ Postgres uses pgvector's cosine distance operator; SQLite falls back to numpy in
 from dataclasses import dataclass
 
 import numpy as np
-from sqlalchemy import select, text
+from sqlalchemy import Float, select, text
 from sqlalchemy.orm import Session
 
 from app.db import is_postgres
@@ -46,9 +46,8 @@ def search_similar(
         stmt = stmt.where(HistoryCase.taluka == taluka)
 
     if is_postgres():
-        distance = text("history_cases.embedding <=> CAST(:qvec AS vector)").bindparams(
-            qvec="[" + ",".join(f"{v:.7f}" for v in qvec) + "]"
-        )
+        # The right-hand side takes the column's own type, so it is bound as a pgvector value.
+        distance = HistoryCase.embedding.op("<=>", return_type=Float)(qvec)
         rows = db.execute(
             stmt.add_columns(distance.label("distance")).order_by(text("distance")).limit(k)
         )

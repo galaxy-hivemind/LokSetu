@@ -48,3 +48,11 @@ def test_history_resolution_days(client):
     cases = client.get("/history", params={"limit": 200}).json()
     resolved = [c for c in cases if c["resolution_date"]]
     assert resolved and all(c["resolution_days"] >= 0 for c in resolved)
+
+
+def test_hosted_postgres_urls_get_the_psycopg_driver():
+    from app.config import Settings
+
+    for given in ("postgres://u:p@h:5432/d", "postgresql://u:p@h:5432/d"):
+        assert Settings(database_url=given).database_url == "postgresql+psycopg://u:p@h:5432/d"
+    assert Settings(database_url="sqlite:///x.db").database_url == "sqlite:///x.db"

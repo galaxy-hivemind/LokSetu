@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api, TALUKAS } from "@/lib/api";
+import { api, API_URL, TALUKAS } from "@/lib/api";
 import { fmtDate, pct } from "@/lib/format";
 import { LANG_LABEL, SPEECH_LANG, T } from "@/lib/i18n";
 import type { Category, Draft, IntakeOut, Lang, Suggestion, SubmitOut, Urgency, VoiceOut } from "@/lib/types";
@@ -19,12 +19,34 @@ interface Msg {
 const URGENCIES: Urgency[] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 const delay = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 
-function speak(text: string, lang: Lang) {
+let player: HTMLAudioElement | null = null;
+
+function browserSpeak(text: string, lang: Lang) {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = SPEECH_LANG[lang];
   window.speechSynthesis.speak(u);
+}
+
+/** Reads a reply aloud with Sarvam's natural voice; falls back to the browser's voice if that fails. */
+async function speak(text: string, lang: Lang) {
+  player?.pause();
+  if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+  try {
+    const res = await fetch(`${API_URL}/agent/speak`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, language: lang }),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    const url = URL.createObjectURL(await res.blob());
+    player = new Audio(url);
+    player.onended = () => URL.revokeObjectURL(url);
+    await player.play();
+  } catch {
+    browserSpeak(text, lang);
+  }
 }
 
 export function Chat({
