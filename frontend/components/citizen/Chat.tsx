@@ -6,6 +6,7 @@ import { fmtDate, pct } from "@/lib/format";
 import { LANG_LABEL, SPEECH_LANG, T } from "@/lib/i18n";
 import type { Category, Draft, IntakeOut, Lang, Suggestion, SubmitOut, Urgency, VoiceOut } from "@/lib/types";
 import { AiLabel, Bar, Button, ErrorNote, inputCls } from "@/components/ui";
+import { CitizenPhotos } from "@/components/Photos";
 import { Arrow, Check, Mic, Speaker, Stop } from "@/components/icons";
 
 interface Msg {
@@ -532,6 +533,7 @@ function ResultCard({
       <p className={`mt-8 border-l-2 pl-4 text-[15px] ${human ? "border-ochre text-ochre" : "border-moss text-moss"}`}>
         {human ? t.humanReview : t.routed}
       </p>
+      <CitizenPhotos lang={lang} refNo={g.ref_no} code={result.access_code} />
       <div className="mt-8">
         <p className="label">{t.simulated}</p>
         <p className="display mt-2 max-w-[52ch] text-[19px] italic leading-snug text-ink/85">{result.notification}</p>

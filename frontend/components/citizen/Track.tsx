@@ -7,6 +7,7 @@ import { T } from "@/lib/i18n";
 import type { Lang, Timeline } from "@/lib/types";
 import { Badge, Button, ErrorNote, inputCls, statusTone } from "@/components/ui";
 import { Arrow } from "@/components/icons";
+import { CitizenPhotos } from "@/components/Photos";
 
 const delay = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 
@@ -166,6 +167,8 @@ export function Track({ lang, initialRef, initialCode }: { lang: Lang; initialRe
               )}
             </div>
           )}
+
+          <CitizenPhotos lang={lang} refNo={data.ref_no} code={code.trim().toUpperCase()} />
 
           <div>
             <h3 className="label">{t.progress}</h3>

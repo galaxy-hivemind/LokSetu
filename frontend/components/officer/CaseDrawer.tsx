@@ -7,6 +7,7 @@ import { daysLeft, fmtTime, pct, title } from "@/lib/format";
 import type { AuditEntry, CaseFile, Category } from "@/lib/types";
 import { AiLabel, Badge, Bar, Button, ErrorNote, inputCls, priorityTone, riskTone, statusTone } from "@/components/ui";
 import { Close } from "@/components/icons";
+import { OfficerPhotos } from "@/components/Photos";
 
 // Mirrors the backend status machine (backend/app/lifecycle.py). The server enforces it too.
 const NEXT: Record<string, { to: string; label: string; variant?: "primary" | "secondary" | "danger" }[]> = {
@@ -343,6 +344,17 @@ export function CaseDrawer({
             </ul>
           </Section>
         )}
+
+        <Section heading="Photos" aside="Photos are private to this department. The AI comparison is an opinion, never a decision.">
+          <OfficerPhotos
+            refNo={refNo}
+            photos={data.photos}
+            assessments={data.photo_assessments}
+            aiOff={g.sensitive || g.identity_hiding}
+            canAct={g.status !== "CLOSED"}
+            onChanged={reload}
+          />
+        </Section>
 
         <Section heading="Similar past cases" aside="Supporting evidence, not the decision.">
           {g.evidence && g.evidence.length > 0 ? (

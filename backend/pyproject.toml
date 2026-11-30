@@ -19,6 +19,7 @@ dependencies = [
     "python-multipart>=0.0.12",
     "apscheduler>=3.10,<4",
     "pyjwt>=2.9",
+    "pillow>=11",
 ]
 
 [dependency-groups]

@@ -65,6 +65,21 @@ export async function api<T>(path: string, { method = "GET", body, form }: Optio
   return (await res.json()) as T;
 }
 
+/** Fetches a private file (a photo). Staff send their token; citizens pass the access code in the path. */
+export async function apiBlob(path: string, { auth = true }: { auth?: boolean } = {}): Promise<Blob> {
+  const headers: Record<string, string> = {};
+  const token = auth ? session.token : null;
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { headers, cache: "no-store" });
+  } catch {
+    throw new ApiError("Cannot reach the LokSetu server. Is the backend running?", 0);
+  }
+  if (!res.ok) throw new ApiError(res.statusText, res.status);
+  return res.blob();
+}
+
 export const TALUKAS = [
   "Nanded", "Ardhapur", "Mudkhed", "Bhokar", "Biloli", "Degloor", "Kandhar", "Loha",
   "Naigaon", "Hadgaon", "Kinwat", "Mahur", "Dharmabad", "Umri", "Himayatnagar", "Mukhed",

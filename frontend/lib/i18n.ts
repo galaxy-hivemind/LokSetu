@@ -58,6 +58,12 @@ interface Strings {
   accessCode: string;
   accessCodeKeep: string;
   accessCodePlaceholder: string;
+  photosTitle: string;
+  photosHint: string;
+  photosAdd: string;
+  photosAdding: string;
+  photosNone: string;
+  photosFull: string;
   copy: string;
   copied: string;
   urgencyName: Record<Urgency, string>;
@@ -121,6 +127,12 @@ export const T: Record<Lang, Strings> = {
     accessCode: "Access code",
     accessCodeKeep: "Keep this code safe. You need it, with the reference number, to track or respond to this complaint. We cannot show it again.",
     accessCodePlaceholder: "6 characters",
+    photosTitle: "Photos",
+    photosHint: "Add a photo of the problem. It helps the officer see what you see. Location data is removed from your photo.",
+    photosAdd: "Add a photo",
+    photosAdding: "Adding…",
+    photosNone: "No photos yet",
+    photosFull: "You have added the maximum number of photos.",
     copy: "Copy",
     copied: "Copied",
     urgencyName: { LOW: "Low", MEDIUM: "Medium", HIGH: "High", CRITICAL: "Critical" },
@@ -191,6 +203,12 @@ export const T: Record<Lang, Strings> = {
     accessCode: "एक्सेस कोड",
     accessCodeKeep: "इस कोड को संभालकर रखें। इस शिकायत को ट्रैक करने या उस पर जवाब देने के लिए संदर्भ क्रमांक के साथ इसकी जरूरत होगी। इसे दोबारा नहीं दिखाया जाएगा।",
     accessCodePlaceholder: "6 अक्षर",
+    photosTitle: "फ़ोटो",
+    photosHint: "समस्या की एक फ़ोटो जोड़ें। इससे अधिकारी वही देख पाते हैं जो आप देख रहे हैं। फ़ोटो से लोकेशन की जानकारी हटा दी जाती है।",
+    photosAdd: "फ़ोटो जोड़ें",
+    photosAdding: "जोड़ रहे हैं…",
+    photosNone: "अभी कोई फ़ोटो नहीं",
+    photosFull: "आप अधिकतम फ़ोटो जोड़ चुके हैं।",
     copy: "कॉपी करें",
     copied: "कॉपी हो गया",
     urgencyName: { LOW: "कम", MEDIUM: "मध्यम", HIGH: "ज़्यादा", CRITICAL: "अत्यंत ज़रूरी" },
@@ -261,6 +279,12 @@ export const T: Record<Lang, Strings> = {
     accessCode: "ॲक्सेस कोड",
     accessCodeKeep: "हा कोड जपून ठेवा. ही तक्रार ट्रॅक करण्यासाठी किंवा तिला उत्तर देण्यासाठी संदर्भ क्रमांकासोबत तो लागेल. तो पुन्हा दाखवला जाणार नाही.",
     accessCodePlaceholder: "६ अक्षरे",
+    photosTitle: "फोटो",
+    photosHint: "समस्येचा एक फोटो जोडा. त्यामुळे अधिकाऱ्याला तुम्ही जे पाहता ते दिसते. फोटोमधून लोकेशनची माहिती काढून टाकली जाते.",
+    photosAdd: "फोटो जोडा",
+    photosAdding: "जोडत आहे…",
+    photosNone: "अजून फोटो नाहीत",
+    photosFull: "तुम्ही जास्तीत जास्त फोटो जोडले आहेत.",
     copy: "कॉपी करा",
     copied: "कॉपी झाले",
     urgencyName: { LOW: "कमी", MEDIUM: "मध्यम", HIGH: "जास्त", CRITICAL: "अत्यंत तातडीचे" },

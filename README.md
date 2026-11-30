@@ -171,6 +171,10 @@ cd backend && uv run pytest
 | GET | `/insights/summary`, `/insights/bottlenecks`, `/insights/sla-risk` | Supervisor insights |
 | GET | `/grievances/{ref}/timeline?code=` | Citizen progress timeline (needs the access code; who did what, no AI internals) |
 | GET | `/grievances/{ref}/case` | Officer case file: reasoning, evidence, audit, duplicates, messages |
+| POST | `/grievances/{ref}/photos/citizen` | Citizen adds a photo of the problem (multipart, needs the `code`) |
+| POST, GET | `/grievances/{ref}/photos` | Staff add a photo (default: of the finished work) / list |
+| GET | `/photos/{id}[?code=]` | The photo itself: in-scope staff, or the owner with the code. Never cached |
+| POST | `/grievances/{ref}/photos/assess` | Officer: AI before/after opinion (advice only; off for sensitive cases) |
 | POST | `/alerts/scan` | Run the proactive scan now |
 | POST | `/demo/age/{ref}` | Demo mode only: age a case |
 | POST | `/webhooks/mock/{mock_webhook_id}` | Mock department callback (e.g. `WORK_DONE`) |
@@ -181,6 +185,15 @@ Every action endpoint takes a `ctx` that says who is acting:
 { "actor": "AI_SYSTEM", "model": "gemini-2.5-flash", "confidence": 0.94,
   "reasoning": "4/5 similar cases routed to D001; rule P7 AUTO_ROUTE", "policy_rule": "P7" }
 ```
+
+## Photo evidence
+
+Citizens can attach up to four photos of the problem (after they file, on the confirmation card or the tracking page). The department adds up to four photos of the finished work. An officer can then ask Gemini to compare them. The answer says whether the problem looks resolved, whether it looks like the same place, how confident it is and what limits the comparison.
+
+- **Advice, never a decision.** The result is labelled "not verified", is stored with the model that produced it, is written to the audit trail under `AI_SYSTEM`, and never changes a case's status. A person decides.
+- **Off for sensitive cases.** For sensitive and identity-protected categories the comparison is refused (HTTP 403), because photos can show people. Photos can still be attached and viewed by the department.
+- **Private.** Photos are served only to in-scope staff or to the owner with the access code, with `Cache-Control: private, no-store`. They are stored in the database, never sent to Langfuse, and the model is told not to identify anyone.
+- **Safe uploads.** The type is decided from the file's bytes, not its name; files over 8 MB are refused; every upload is decoded and re-encoded as JPEG, which removes GPS and camera data (the browser also shrinks photos first, which helps on slow connections).
 
 ## District map
 

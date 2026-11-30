@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from app.agents.text import TALUKAS
 from app.config import get_settings
 from app.models import Category
-from app.observability import observation, trace_text
+from app.observability import observation, observe, trace_text
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,23 @@ class LLMClassification(BaseModel):
     runner_up_category_id: str | None
     runner_up_confidence: float = Field(ge=0, le=1)
     rationale: str = Field(description="Why this category, citing similar cases if they helped")
+
+
+class ImageVerdict(BaseModel):
+    """What the model can and cannot say from a before photo and an after photo."""
+
+    before_shows_issue: bool = Field(description="Does a before photo show the reported problem?")
+    same_place_likely: Literal["yes", "no", "cannot_tell"] = Field(
+        description="Do the before and after photos appear to show the same place?"
+    )
+    after_status: Literal["resolved", "partially_resolved", "not_resolved", "cannot_tell"] = Field(
+        description="Does the after photo show the problem fixed?"
+    )
+    confidence: float = Field(ge=0, le=1, description="Honest confidence in after_status")
+    observations: str = Field(description="What is visible in each photo, in plain concrete words")
+    limits: list[str] = Field(
+        description="Reasons this comparison could be wrong (light, angle, crop...)"
+    )
 
 
 _GUARD = (
@@ -99,18 +116,58 @@ class GeminiLLM:
         )
         return self._call("generate-classification", prompt, LLMClassification, text)
 
-    def _call(self, name: str, prompt: str, schema: type[BaseModel], complaint: str):
+    @observe(name="compare-photos", as_type="chain", capture_input=False, capture_output=False)
+    def compare_photos(
+        self,
+        description: str,
+        category: str,
+        before: list[tuple[bytes, str]],
+        after: list[tuple[bytes, str]],
+    ) -> ImageVerdict | None:
+        from google.genai import types
+
+        prompt = (
+            "You help a district grievance officer check whether a reported civic problem "
+            "was fixed. You are shown BEFORE photos from the citizen, then AFTER photos "
+            "from the department.\n"
+            f"{_GUARD}\n"
+            "Describe only what is visible. Do not identify or describe any person; ignore people. "
+            "You cannot verify facts: say cannot_tell whenever the photos do not clearly "
+            "decide it, and lower your confidence when the angle, light or place differs. "
+            "Your answer is advice for a human, never a decision.\n"
+            f"Category: {category}\n<complaint>\n{description}\n</complaint>\n"
+            f"The first {len(before)} image(s) are BEFORE, the next {len(after)} are AFTER."
+        )
+        parts = [types.Part.from_bytes(data=d, mime_type=m) for d, m in [*before, *after]]
+        return self._call("generate-photo-comparison", prompt, ImageVerdict, description, parts)
+
+    def _call(
+        self,
+        name: str,
+        prompt: str,
+        schema: type[BaseModel],
+        complaint: str,
+        parts: list | None = None,
+    ):
         """Try each model in turn. Every attempt is its own generation, so failures stay visible."""
         for model in self.models:
             if self._down_until.get(model, 0) > time.monotonic():
                 continue
-            ok, parsed = self._attempt(model, name, prompt, schema, complaint)
+            ok, parsed = self._attempt(model, name, prompt, schema, complaint, parts)
             if ok:
                 self.last_model = model
                 return parsed
         return None
 
-    def _attempt(self, model: str, name: str, prompt: str, schema: type[BaseModel], complaint: str):
+    def _attempt(
+        self,
+        model: str,
+        name: str,
+        prompt: str,
+        schema: type[BaseModel],
+        complaint: str,
+        parts: list | None = None,
+    ):
         """One model invocation as one generation: model, params, usage and thinking recorded."""
         from google.genai import types
 
@@ -120,12 +177,18 @@ class GeminiLLM:
             as_type="generation",
             model=model,
             model_parameters={"temperature": 0, "response_format": "json_schema"},
-            input=[{"role": "user", "content": shown}],
+            # Image bytes are never sent to the tracing backend, only a note of how many there were.
+            input=[
+                {
+                    "role": "user",
+                    "content": shown + (f"\n[{len(parts)} image(s) attached]" if parts else ""),
+                }
+            ],
         ) as gen:
             try:
                 res = self._client.models.generate_content(
                     model=model,
-                    contents=prompt,
+                    contents=[prompt, *parts] if parts else prompt,
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
                         response_schema=schema,

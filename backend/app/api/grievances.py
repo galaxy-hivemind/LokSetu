@@ -17,6 +17,8 @@ from app.models import (
     Department,
     Grievance,
     NotificationOutbox,
+    Photo,
+    PhotoAssessment,
     Status,
     WebhookEvent,
 )
@@ -171,6 +173,14 @@ def _event_label(entry: AuditLog, db: Session) -> str | None:
             return "You disputed the resolution; the case was reopened"
         case "link_to_incident":
             return "Linked with other reports of the same issue"
+        case "add_photo":
+            if entry.actor == Actor.CITIZEN:
+                return "You added a photo of the problem"
+            return (
+                "A photo of the finished work was added"
+                if after.get("kind") == "AFTER"
+                else "A photo was added"
+            )
     return None
 
 
@@ -228,12 +238,20 @@ def case_file(ref: str, db: Session = Depends(get_db), user: CurrentUser = Depen
         select(NotificationOutbox).where(NotificationOutbox.grievance_id == g.id)
     ).all()
     hooks = db.scalars(select(WebhookEvent).where(WebhookEvent.grievance_id == g.id)).all()
+    photos = db.scalars(select(Photo).where(Photo.grievance_id == g.id).order_by(Photo.id)).all()
+    assessments = db.scalars(
+        select(PhotoAssessment)
+        .where(PhotoAssessment.grievance_id == g.id)
+        .order_by(PhotoAssessment.id)
+    ).all()
     return CaseFile(
         grievance=_out(g, user),
         incident_members=members,
         audit=audit,
         notifications=notes,
         webhooks=hooks,
+        photos=photos,
+        photo_assessments=assessments,
     )
 
 

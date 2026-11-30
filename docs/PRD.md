@@ -419,7 +419,7 @@ LokSetu/
 |---|---|
 | **P0: must have to qualify** | F1 text intake in mr/hi/en + voice STT; confirmation gate; F2 policy gate + invariants; F3 RAG; F4 duplicate grouping; F5 priority score + SLA risk + escalation alert; F6 tools + mock webhooks + mock notifications; F7 dispute loop; mock backend + seeding; AI_SYSTEM audit; Langfuse traces + public link; citizen chat; officer console with explainability |
 | **P1: strong differentiators** | TTS voice replies; scheduler-driven proactive scan with a live alert feed; supervisor dashboard; LightGBM breach model; n8n workflows; Twilio WhatsApp sandbox; policy test suite in CI |
-| **P2: bonus (named in the problem statement)** | GIS hotspot map; image upload with before/after verification (Gemini vision, labelled unverified); automated confirmation emails; offline-friendly PWA |
+| **P2: bonus (named in the problem statement)** | GIS hotspot map; image upload with before/after verification (Gemini vision, labelled unverified; built, see README "Photo evidence"); automated confirmation emails; offline-friendly PWA |
 
 ---
 

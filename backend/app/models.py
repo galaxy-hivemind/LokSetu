@@ -3,7 +3,18 @@
 from datetime import UTC, date, datetime
 from enum import StrEnum
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.config import get_settings
@@ -294,4 +305,38 @@ class WebhookEvent(Base):
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     forwarded_to: Mapped[str | None] = mapped_column(String(500), nullable=True)
     delivery_status: Mapped[str] = mapped_column(String(32), default="LOGGED")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Photo(Base):
+    """A photo attached to a complaint. Stored re-encoded, with location and camera data removed."""
+
+    __tablename__ = "photos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    grievance_id: Mapped[int] = mapped_column(ForeignKey("grievances.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))  # BEFORE (the problem) | AFTER (the fix)
+    uploaded_by: Mapped[str] = mapped_column(String(64))  # "citizen" or a staff username
+    content_type: Mapped[str] = mapped_column(String(32))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    size: Mapped[int] = mapped_column(Integer)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    caption: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PhotoAssessment(Base):
+    """An AI comparison of before and after photos. Advice for an officer, never a decision."""
+
+    __tablename__ = "photo_assessments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    grievance_id: Mapped[int] = mapped_column(ForeignKey("grievances.id"), index=True)
+    before_photo_ids: Mapped[list] = mapped_column(JSON)
+    after_photo_ids: Mapped[list] = mapped_column(JSON)
+    model: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict] = mapped_column(JSON)
+    requested_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

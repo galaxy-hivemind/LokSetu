@@ -280,6 +280,30 @@ class TimelineOut(BaseModel):
     events: list[WorkflowEvent]
 
 
+class PhotoOut(ORM):
+    id: int
+    grievance_id: int
+    kind: Literal["BEFORE", "AFTER"]
+    uploaded_by: str
+    content_type: str
+    size: int
+    width: int
+    height: int
+    caption: str | None
+    created_at: datetime
+
+
+class PhotoAssessmentOut(ORM):
+    id: int
+    before_photo_ids: list[int]
+    after_photo_ids: list[int]
+    model: str
+    result: dict
+    requested_by: str
+    created_at: datetime
+    note: str = "AI assessment of photos. Not verified. A person decides."
+
+
 class CaseFile(BaseModel):
     """Everything an officer needs to review a case and the AI's reasoning."""
 
@@ -288,6 +312,8 @@ class CaseFile(BaseModel):
     audit: list[AuditOut]
     notifications: list[NotificationOut]
     webhooks: list[WebhookEventOut]
+    photos: list[PhotoOut] = []
+    photo_assessments: list[PhotoAssessmentOut] = []
 
 
 # ---------------------------------------------------------------- accounts

@@ -175,12 +175,46 @@ export interface AuditEntry {
   timestamp: string;
 }
 
+export interface Photo {
+  id: number;
+  grievance_id: number;
+  kind: "BEFORE" | "AFTER";
+  uploaded_by: string;
+  width: number;
+  height: number;
+  size: number;
+  caption: string | null;
+  created_at: string;
+}
+
+export interface PhotoVerdict {
+  before_shows_issue: boolean;
+  same_place_likely: "yes" | "no" | "cannot_tell";
+  after_status: "resolved" | "partially_resolved" | "not_resolved" | "cannot_tell";
+  confidence: number;
+  observations: string;
+  limits: string[];
+}
+
+export interface PhotoAssessment {
+  id: number;
+  before_photo_ids: number[];
+  after_photo_ids: number[];
+  model: string;
+  result: PhotoVerdict;
+  requested_by: string;
+  created_at: string;
+  note: string;
+}
+
 export interface CaseFile {
   grievance: Grievance;
   incident_members: { ref_no: string; status: string; taluka: string; locality: string; created_at: string }[];
   audit: AuditEntry[];
   notifications: { id: number; channel: string; message: string; created_at: string }[];
   webhooks: { id: number; direction: string; mock_webhook_id: string; event: string; delivery_status: string; created_at: string }[];
+  photos: Photo[];
+  photo_assessments: PhotoAssessment[];
 }
 
 export interface Alert {
