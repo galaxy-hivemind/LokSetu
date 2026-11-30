@@ -1,9 +1,10 @@
 """Supervisor insights, the manual proactive scan, and demo helpers."""
 
+import hmac
 from collections import Counter
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -50,6 +51,19 @@ def sla_risk(
         }
         for g in rows
     ]
+
+
+@router.get(
+    "/ops/cron/scan",
+    tags=["alerts"],
+    summary="Scheduled deadline scan (Vercel Cron). Needs CRON_SECRET as a bearer token",
+)
+def cron_scan(authorization: str | None = Header(default=None)):
+    secret = get_settings().cron_secret
+    given = (authorization or "").removeprefix("Bearer ").strip()
+    if not secret or not hmac.compare_digest(given.encode(), secret.encode()):
+        raise HTTPException(401, "Not allowed")
+    return scheduler.run_scans()
 
 
 @router.post("/alerts/scan", tags=["alerts"], summary="Run the proactive SLA scan now")

@@ -111,7 +111,7 @@ Open http://localhost:3000: `/citizen` (chat, voice, tracking), `/officer` (queu
 
 ## Deploy
 
-See [docs/DEPLOY.md](docs/DEPLOY.md): Postgres on Neon, the API on a Hugging Face Space ([`deploy/huggingface`](deploy/huggingface)), the web app on Vercel. All free, no card.
+See [docs/DEPLOY.md](docs/DEPLOY.md): Postgres on Neon, the API and the web app as two Vercel projects. All free, no card.
 
 ## Run locally
 

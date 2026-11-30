@@ -1,65 +1,74 @@
-# Deploying LokSetu
+# Deploying LokSetu (free, no card)
 
-The API runs in Docker with Postgres + pgvector; the web app is a Next.js app. A free setup that needs no card: **database on Neon, API on a Hugging Face Space, web app on Vercel.** You do these steps yourself, since they need your accounts and keys.
+**Database on Neon, API and web app on Vercel.** Two Vercel projects come from this one repo: `backend` (the API, as a Python function) and `frontend` (the web app). You do these steps yourself, since they need your accounts and keys. Enter keys only in the hosts' settings pages or your own terminal, never in a chat. If a key was ever pasted into a chat or a terminal log, revoke it and make a new one.
 
-Keep every secret in the host's environment settings. Never commit them.
+## How the hosted version differs
 
-## 1. Database (Neon, free, no card)
+Vercel runs the API as short-lived functions, not an always-on server, so three things work differently from local:
 
-1. Sign up at https://neon.tech and create a project (any region near you).
-2. Copy the **direct** connection string (turn "Pooled connection" off). It looks like `postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require`.
-3. That is all: the app creates the `vector` extension and its tables itself, and rewrites `postgresql://` to use the psycopg driver.
+| Local | On Vercel |
+|---|---|
+| The deadline scan runs every 15 minutes in a background thread | Vercel Cron runs it once a day (the free plan's limit), and supervisors can press "Run the deadline check now" any time |
+| Demo data, accounts and embeddings are created on first start | You load them once from your own machine (step 2) |
+| Rate limits and the sign-in lockout are counted in memory | Counted per function instance, so they are looser. Fine for a demo; for real use put them in a shared store |
 
-## 2. API (Hugging Face Space, free, no card)
+## 1. Database (Neon)
 
-A Space runs the API as a normal always-on Docker container, so the scheduler and background embedding keep working.
+1. Create a project at https://neon.tech.
+2. Copy the connection string (the pooled one is fine). It looks like `postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require`. The app rewrites it to use the psycopg driver and creates the `vector` extension and tables itself.
 
-1. Sign up at https://huggingface.co and create a **write** token (Settings, Access Tokens).
-2. Publish from this repo (it creates the Space for you):
+## 2. Load the data once (from your machine)
+
+This loads the Category Master, departments and the 800 history cases, embeds them with Gemini (about 9 minutes on the free tier), and creates the demo staff accounts.
 
 ```bash
-HF_TOKEN=hf_xxx HF_USER=your-username ./deploy/huggingface/publish.sh
+cd backend
+DATABASE_URL='<neon string>' DEMO_PASSWORD='<a password you choose>' uv run python -m app.seed --embed --users
 ```
 
-3. In the Space, open **Settings, Variables and secrets** and add these as **Secrets**:
+It needs `GEMINI_API_KEY` in your `.env`. The accounts are `admin`, `supervisor`, `ai-agent` and `officer.d001` to `officer.d020`, all with that password. To also load the three demo scenarios, add `DEMO_MODE=true` and run `uv run python -m app.demo seed` against the same database.
+
+## 3. API (Vercel project 1)
+
+1. At https://vercel.com choose **Add New, Project**, import `galaxy-hivemind/LokSetu`, and set **Root Directory** to `backend`. Framework preset: Other.
+2. Add these environment variables:
 
 | Name | Value |
 |---|---|
-| `DATABASE_URL` | the Neon string from step 1 |
-| `JWT_SECRET` | any long random string (`python3 -c "import secrets;print(secrets.token_urlsafe(48))"`) |
-| `DEMO_PASSWORD` | a password you choose; demo accounts are not created while it is the default |
-| `CORS_ORIGINS` | your Vercel address (add it after step 3 below) |
+| `DATABASE_URL` | the Neon string |
+| `ENVIRONMENT` | `production` |
+| `JWT_SECRET` | a long random string: `python3 -c "import secrets;print(secrets.token_urlsafe(48))"` |
+| `AUTO_SEED` | `false` |
+| `SLA_SCAN_MINUTES` | `0` |
+| `CRON_SECRET` | another long random string (Vercel sends it to the daily scan automatically) |
+| `CORS_ORIGINS` | your web app's address, added after step 4 |
 | `GEMINI_API_KEY`, `SARVAM_API_KEY` | your keys |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | your keys |
 | `LANGFUSE_BASE_URL` | `https://us.cloud.langfuse.com` |
 | `LANGFUSE_ENVIRONMENT` | `production` |
 
-4. The Space rebuilds. When it says Running, open `https://<user>-loksetu-api.hf.space/health` (the script prints the exact address).
-5. First start loads the CSVs and embeds the 800 history cases in the background (about 9 minutes on the Gemini free tier; `/health` shows `history_embedded`). Wait for it before a demo. It is stored in Neon, so a restart does not repeat it.
+3. Deploy, then open `https://<api>.vercel.app/health`. It should show `database: postgresql`, `history_embedded: 800`, and Gemini, voice and Langfuse enabled.
 
-A free Space goes to sleep after a couple of days idle and wakes on the next visit (about a minute): open it before presenting. Re-run the publish command to deploy a new version.
+## 4. Web app (Vercel project 2)
 
-(`render.yaml` is kept as an alternative if you later use Render, which asks for a card.)
+1. **Add New, Project**, import the same repo, and set **Root Directory** to `frontend`.
+2. Add `NEXT_PUBLIC_API_URL` = the API address from step 3 (no trailing slash). It is baked in at build time, so change it by redeploying.
+3. Deploy.
+4. Put the web app's address into the API project's `CORS_ORIGINS` and redeploy the API.
 
-## 3. Web app (Vercel)
-
-1. **Add New, Project**, import the repo, and set **Root Directory** to `frontend`.
-2. Add the environment variable `NEXT_PUBLIC_API_URL` = the API address from step 2 (no trailing slash).
-3. Deploy. Then put the Vercel address into the Space's `CORS_ORIGINS` secret (the Space restarts).
-
-`NEXT_PUBLIC_API_URL` is baked in at build time, so change it by redeploying.
-
-## 4. After deploying
-
-- Sign in as `supervisor` with your `DEMO_PASSWORD`, and file one complaint as a citizen in each language.
-- To record the three scenarios on the hosted app, set `DEMO_MODE=true` temporarily, run the seed once against the hosted database from your own machine (`DATABASE_URL=<neon string> uv run python -m app.demo seed` in `backend/`), then set it back to `false`. `app.demo reset` refuses to run in production.
-- Set `LANGFUSE_ENVIRONMENT=production` so judges can tell hosted traces from your local ones.
-
-## Checks before sharing the link
+## 5. Check it
 
 | Check | Expected |
 |---|---|
-| `/health` | `status: ok`, database `postgresql` |
-| Citizen page on mobile | Chat, microphone and the language buttons work |
+| `/health` on the API | `status: ok`, database `postgresql` |
+| Sign in as `supervisor` with your password | Reaches the supervisor page |
+| Citizen page, one complaint in each language | A draft card, then a reference number and access code |
 | A sensitive complaint | Goes to human review; another department's officer cannot open it |
 | Browser console | No CORS errors |
+| A function that takes long | Calls are allowed up to 60 seconds; if Gemini is slow the app falls back to lighter models or offline rules |
+
+## Known limits
+
+- The first request after a quiet period is slower (cold start, a few seconds).
+- Uploaded photos are stored in Neon and a request body on Vercel is limited to about 4.5 MB. The web app shrinks photos before sending, so this is not normally hit.
+- `app.demo reset` refuses to run in production, so keep a separate Neon branch for rehearsals.

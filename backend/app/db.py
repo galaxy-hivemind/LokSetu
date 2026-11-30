@@ -42,8 +42,18 @@ class Embedding(TypeDecorator):
 
 
 def _make_engine(url: str):
-    kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
-    return create_engine(url, pool_pre_ping=True, **kwargs)
+    if url.startswith("sqlite"):
+        return create_engine(url, pool_pre_ping=True, connect_args={"check_same_thread": False})
+    # Small pool (serverless runs many short-lived instances) and no server-side prepared
+    # statements, which a pooled connection (pgbouncer, Neon's pooler) cannot keep.
+    return create_engine(
+        url,
+        pool_pre_ping=True,
+        pool_size=3,
+        max_overflow=2,
+        pool_recycle=300,
+        connect_args={"prepare_threshold": None},
+    )
 
 
 engine = _make_engine(get_settings().database_url)

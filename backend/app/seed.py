@@ -150,6 +150,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
     parser.add_argument("--embed", action="store_true", help="embed history cases after loading")
+    parser.add_argument("--users", action="store_true", help="also create the demo staff accounts")
     parser.add_argument("--reset", action="store_true", help="drop and recreate all tables")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -161,6 +162,10 @@ def main() -> None:
     init_db()
     with SessionLocal() as db:
         print("Seeded:", seed(db))
+        if args.users:
+            from app.accounts import ensure_demo_users
+
+            print("Accounts created:", ensure_demo_users(db))
         if args.embed:
             from app.embeddings import embed_history
 

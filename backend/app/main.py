@@ -5,6 +5,7 @@ import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 
@@ -13,6 +14,7 @@ from app.api import auth as auth_api
 from app.config import get_settings
 from app.db import SessionLocal, engine, init_db
 from app.models import Category, HistoryCase
+from app.observability import flush as flush_tracing
 from app.observability import init_tracing, langfuse_enabled, shutdown_tracing
 from app.scheduler import start_scheduler, stop_scheduler
 
@@ -67,6 +69,16 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+if get_settings().serverless:
+
+    @app.middleware("http")
+    async def flush_traces_before_freeze(request, call_next):
+        # A serverless function is frozen once it responds, so send traces now.
+        response = await call_next(request)
+        await run_in_threadpool(flush_tracing)
+        return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in get_settings().cors_origins.split(",") if o.strip()],

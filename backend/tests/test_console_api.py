@@ -109,3 +109,22 @@ def test_missing_columns_are_added_to_an_existing_database(tmp_path):
     finally:
         db_mod.engine = original
     assert {"evidence", "classification_rationale", "breach_risk"} <= cols
+
+
+def test_cron_scan_needs_the_cron_secret(anon, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "cron_secret", "cron-secret-for-tests-0123456789")
+    assert anon.get("/ops/cron/scan").status_code == 401
+    assert anon.get("/ops/cron/scan", headers={"Authorization": "Bearer nope"}).status_code == 401
+    ok = anon.get(
+        "/ops/cron/scan", headers={"Authorization": "Bearer cron-secret-for-tests-0123456789"}
+    )
+    assert ok.status_code == 200 and "evaluated" in ok.json()
+
+
+def test_cron_scan_is_closed_when_no_secret_is_set(anon, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "cron_secret", None)
+    assert anon.get("/ops/cron/scan", headers={"Authorization": "Bearer "}).status_code == 401

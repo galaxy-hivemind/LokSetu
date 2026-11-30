@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     # start (tokens then stop working on restart).
     environment: str = "development"
     jwt_secret: str | None = None
+    # Shared secret for the scheduled deadline scan (Vercel Cron has no background thread).
+    cron_secret: str | None = None
+    # Set on Vercel: flush traces after each request, because the function freezes afterwards.
+    serverless: bool = Field(default=False, validation_alias=AliasChoices("SERVERLESS", "VERCEL"))
     jwt_hours: int = 8
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     # Demo accounts (supervisor, admin, agent and one officer per department) are created when
