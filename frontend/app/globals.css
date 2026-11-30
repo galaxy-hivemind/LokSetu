@@ -1,0 +1,189 @@
+@import "tailwindcss";
+
+/*
+  LokSetu visual language
+  Warm paper, ink and a single deep blue. Hairline rules instead of boxes, serif headlines,
+  quiet status dots instead of pills. Motion is slow and gentle (0.6s to 1.4s).
+*/
+@theme inline {
+  --font-sans: var(--font-hanken), var(--font-deva), system-ui, sans-serif;
+  --font-display: var(--font-instrument), var(--font-deva-display), Georgia, serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+
+  --color-canvas: #f2eee5;
+  --color-paper: #faf8f2;
+  --color-ink: #1a1916;
+  --color-muted: #6c665a;
+  --color-line: #ddd6c6;
+  --color-line-strong: #b9b09b;
+
+  --color-brand-50: #e9edf2;
+  --color-brand-100: #d3dce7;
+  --color-brand-200: #a9b9cd;
+  --color-brand-500: #3a5a85;
+  --color-brand-600: #1f3a5f;
+  --color-brand-700: #172d4a;
+  --color-brand-900: #0d1b2e;
+
+  --color-verm: #b4421e;
+  --color-verm-bg: #f1ddd3;
+  --color-ochre: #94670f;
+  --color-ochre-bg: #f1e6cb;
+  --color-moss: #39674a;
+  --color-moss-bg: #dde8d8;
+  --color-steel: #3f5d7d;
+  --color-steel-bg: #dde5ee;
+
+  --ease-calm: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-soft: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-brand-600);
+  color: var(--color-paper);
+}
+
+:focus-visible {
+  outline: 1px solid var(--color-brand-600);
+  outline-offset: 4px;
+}
+
+/* ---------- type helpers ---------- */
+@layer components {
+.display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.04;
+}
+.label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.figure {
+  font-family: var(--font-sans);
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+}
+
+/* ---------- motion ---------- */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes slide-in {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes breathe {
+  0%, 100% { transform: scale(1); opacity: 0.55; }
+  50% { transform: scale(1.18); opacity: 0; }
+}
+@keyframes drift {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.rise { animation: rise 1100ms var(--ease-calm) both; animation-delay: var(--d, 0ms); }
+.fade { animation: fade 1500ms var(--ease-soft) both; animation-delay: var(--d, 0ms); }
+.grow { transform-origin: left; animation: grow 1500ms var(--ease-calm) both; animation-delay: var(--d, 300ms); }
+.slide-in { animation: slide-in 900ms var(--ease-calm) both; }
+.breathe::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border: 1px solid var(--color-brand-600);
+  border-radius: 9999px;
+  animation: breathe 4.5s var(--ease-soft) infinite;
+  pointer-events: none;
+}
+.slow { transition-duration: 500ms; transition-timing-function: var(--ease-soft); }
+
+/* link / tab underline that draws in slowly */
+.u-link {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  transition: background-size 700ms var(--ease-calm), color 500ms var(--ease-soft);
+}
+.u-link:hover,
+.u-link[aria-current="page"],
+.u-link[aria-selected="true"],
+.u-link[aria-pressed="true"] {
+  background-size: 100% 1px;
+}
+
+/* underline inputs: the rule thickens and darkens slowly on focus */
+.field {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--color-line-strong);
+  padding: 8px 0;
+  color: var(--color-ink);
+  border-radius: 0;
+  transition: border-color 600ms var(--ease-soft), box-shadow 600ms var(--ease-soft);
+}
+.field::placeholder { color: #9a9384; }
+.field:focus { outline: none; border-bottom-color: var(--color-brand-600); box-shadow: 0 1px 0 0 var(--color-brand-600); }
+select.field { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--color-muted) 50%), linear-gradient(135deg, var(--color-muted) 50%, transparent 50%); background-position: calc(100% - 10px) 55%, calc(100% - 5px) 55%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 24px; }
+
+/* a slow ring around a taluka with a repeated problem (SVG, so scale around its own centre) */
+@keyframes pulse-ring {
+  0%, 100% { transform: scale(0.85); opacity: 0.9; }
+  50% { transform: scale(1.35); opacity: 0; }
+}
+.pulse-svg {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse-ring 4.5s var(--ease-soft) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-svg { animation: none; opacity: 0.6; }
+  html { scroll-behavior: auto; }
+  .rise, .fade, .grow, .slide-in { animation-duration: 1ms; animation-delay: 0ms; }
+  .breathe::after { animation: none; }
+  .u-link, .slow, .field { transition-duration: 1ms; }
+}

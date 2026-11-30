@@ -6,6 +6,8 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import auth
+from app.auth import CurrentUser
 from app.db import get_db
 from app.models import (
     Alert,
@@ -14,6 +16,7 @@ from app.models import (
     Grievance,
     Incident,
     NotificationOutbox,
+    Role,
     WebhookEvent,
 )
 from app.schemas import AlertOut, AuditOut, IncidentOut, NotificationOut, WebhookEventOut
@@ -22,7 +25,10 @@ router = APIRouter()
 
 
 @router.get("/incidents", response_model=list[IncidentOut], tags=["incidents"])
-def list_incidents(db: Session = Depends(get_db)):
+def list_incidents(
+    db: Session = Depends(get_db),
+    _: CurrentUser = Depends(auth.require(Role.SUPERVISOR, Role.ADMIN, Role.AGENT)),
+):
     out = []
     for inc in db.scalars(select(Incident).order_by(Incident.created_at.desc())):
         item = IncidentOut.model_validate(inc)
@@ -32,7 +38,11 @@ def list_incidents(db: Session = Depends(get_db)):
 
 
 @router.get("/alerts", response_model=list[AlertOut], tags=["alerts"])
-def list_alerts(open_only: bool = True, db: Session = Depends(get_db)):
+def list_alerts(
+    open_only: bool = True,
+    db: Session = Depends(get_db),
+    _: CurrentUser = Depends(auth.require(Role.SUPERVISOR, Role.ADMIN, Role.AGENT)),
+):
     stmt = select(Alert).order_by(Alert.created_at.desc())
     if open_only:
         stmt = stmt.where(Alert.acknowledged.is_(False))
@@ -40,7 +50,9 @@ def list_alerts(open_only: bool = True, db: Session = Depends(get_db)):
 
 
 @router.post("/alerts/{alert_id}/ack", response_model=AlertOut, tags=["alerts"])
-def ack_alert(alert_id: int, db: Session = Depends(get_db)):
+def ack_alert(
+    alert_id: int, db: Session = Depends(get_db), user: CurrentUser = Depends(auth.leadership)
+):
     alert = db.get(Alert, alert_id)
     if alert is None:
         raise HTTPException(404, "Alert not found")
@@ -55,20 +67,30 @@ def list_audit(
     actor: str | None = None,
     limit: int = 200,
     db: Session = Depends(get_db),
+    user: CurrentUser = Depends(auth.staff),
 ):
     stmt = select(AuditLog).order_by(AuditLog.timestamp, AuditLog.id)
     if grievance_ref:
         g = db.scalar(select(Grievance).where(Grievance.ref_no == grievance_ref))
         if g is None:
             raise HTTPException(404, "Grievance not found")
+        auth.ensure_scope(user, g)
         stmt = stmt.where(AuditLog.grievance_id == g.id)
+    elif not (user.is_leadership or user.is_agent or user.scope == "all"):
+        raise HTTPException(
+            403, "Pass grievance_ref to read the audit trail of a case in your department"
+        )
     if actor:
         stmt = stmt.where(AuditLog.actor == actor)
     return db.scalars(stmt.limit(min(limit, 1000))).all()
 
 
 @router.get("/notifications", response_model=list[NotificationOut], tags=["notifications"])
-def list_notifications(grievance_id: int | None = None, db: Session = Depends(get_db)):
+def list_notifications(
+    grievance_id: int | None = None,
+    db: Session = Depends(get_db),
+    _: CurrentUser = Depends(auth.require(Role.SUPERVISOR, Role.ADMIN, Role.AGENT)),
+):
     stmt = select(NotificationOutbox).order_by(NotificationOutbox.created_at.desc())
     if grievance_id:
         stmt = stmt.where(NotificationOutbox.grievance_id == grievance_id)
@@ -76,7 +98,11 @@ def list_notifications(grievance_id: int | None = None, db: Session = Depends(ge
 
 
 @router.get("/webhooks/events", response_model=list[WebhookEventOut], tags=["webhooks"])
-def list_webhook_events(mock_webhook_id: str | None = None, db: Session = Depends(get_db)):
+def list_webhook_events(
+    mock_webhook_id: str | None = None,
+    db: Session = Depends(get_db),
+    _: CurrentUser = Depends(auth.require(Role.SUPERVISOR, Role.ADMIN, Role.AGENT)),
+):
     stmt = select(WebhookEvent).order_by(WebhookEvent.created_at.desc())
     if mock_webhook_id:
         stmt = stmt.where(WebhookEvent.mock_webhook_id == mock_webhook_id)
@@ -88,6 +114,7 @@ def receive_mock_webhook(
     mock_webhook_id: str,
     payload: dict[str, Any] = Body(default_factory=dict),
     db: Session = Depends(get_db),
+    _: CurrentUser = Depends(auth.require(Role.SUPERVISOR, Role.ADMIN, Role.AGENT)),
 ):
     """Mock department endpoint. Departments (or n8n) call this, e.g. to report 'work done'."""
     if db.scalar(select(Department).where(Department.mock_webhook_id == mock_webhook_id)) is None:

@@ -6,9 +6,10 @@ from sqlalchemy.orm import Session
 from app import actions, speech
 from app.agents.graph import run_intake, run_submit
 from app.agents.schemas import ChatMessage, IntakeIn, IntakeOut, SubmitIn, SubmitOut, VoiceOut
+from app.auth import public_rate_limit
 from app.db import get_db
 
-router = APIRouter(prefix="/agent", tags=["agent"])
+router = APIRouter(prefix="/agent", tags=["agent"], dependencies=[Depends(public_rate_limit)])
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 

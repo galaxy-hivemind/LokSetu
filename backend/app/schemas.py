@@ -140,6 +140,9 @@ class GrievanceOut(ORM):
     priority_score: float | None
     priority_factors: dict | None
     classification_confidence: float | None
+    classification_rationale: str | None = None
+    classification_model: str | None = None
+    evidence: list | None = None
     policy_decision: str | None
     policy_rule: str | None
     ai_summary: str | None
@@ -159,30 +162,33 @@ class GrievanceOut(ORM):
 class AssignIn(BaseModel):
     department_id: str | None = Field(default=None, description="Defaults to the master mapping")
     assignee: str | None = Field(default=None, description="Defaults to the master assignee")
-    ctx: ActorContext
+    ctx: ActorContext | None = Field(
+        default=None,
+        description="Only the AI agent account sets this; humans are recorded as themselves",
+    )
 
 
 class StatusIn(BaseModel):
     status: Status
     note: str | None = None
-    ctx: ActorContext
+    ctx: ActorContext | None = None
 
 
 class EscalateIn(BaseModel):
     reason: str = Field(min_length=3)
     level: Literal["SUPERVISOR", "DISTRICT"] = "SUPERVISOR"
-    ctx: ActorContext
+    ctx: ActorContext | None = None
 
 
 class CitizenFeedbackIn(BaseModel):
-    note: str | None = None
-    citizen_id: str | None = None
+    code: str = Field(min_length=4, max_length=12, description="The citizen's access code")
+    note: str | None = Field(default=None, max_length=1000)
 
 
 class NotifyIn(BaseModel):
     channel: Channel = "WHATSAPP"
-    message: str = Field(min_length=1)
-    ctx: ActorContext
+    message: str = Field(min_length=1, max_length=1000)
+    ctx: ActorContext | None = None
 
 
 # ---------------------------------------------------------------- other resources
@@ -246,3 +252,85 @@ class WebhookEventOut(ORM):
     forwarded_to: str | None
     delivery_status: str
     created_at: datetime
+
+
+class IncidentMember(BaseModel):
+    ref_no: str
+    status: str
+    taluka: str
+    locality: str
+    created_at: datetime
+
+
+class WorkflowEvent(BaseModel):
+    """A citizen-safe timeline entry: what happened and who did it, without AI internals."""
+
+    at: datetime
+    label: str
+    by: Literal["AI assistant", "Officer", "You", "System"]
+
+
+class TimelineOut(BaseModel):
+    ref_no: str
+    status: str
+    department: str
+    sla_due_at: datetime
+    awaiting_citizen: bool
+    human_review: bool
+    events: list[WorkflowEvent]
+
+
+class CaseFile(BaseModel):
+    """Everything an officer needs to review a case and the AI's reasoning."""
+
+    grievance: GrievanceOut
+    incident_members: list[IncidentMember]
+    audit: list[AuditOut]
+    notifications: list[NotificationOut]
+    webhooks: list[WebhookEventOut]
+
+
+# ---------------------------------------------------------------- accounts
+
+
+class LoginIn(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class UserOut(ORM):
+    id: int
+    username: str
+    display_name: str
+    role: str
+    department_id: str | None
+    scope: str
+    can_view_identity: bool
+    active: bool
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user: UserOut
+
+
+class UserCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[a-z0-9._-]+$")
+    display_name: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=10, max_length=200)
+    role: Literal["officer", "supervisor", "admin", "agent"]
+    department_id: str | None = None
+    scope: Literal["department", "all"] = "department"
+    can_view_identity: bool = False
+
+
+class UserUpdate(BaseModel):
+    active: bool | None = None
+    password: str | None = Field(default=None, min_length=10, max_length=200)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=10, max_length=200)

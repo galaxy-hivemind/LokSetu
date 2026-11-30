@@ -249,3 +249,57 @@ def test_llm_invalid_category_falls_back_safely(client, monkeypatch):
     monkeypatch.setattr("app.agents.graph.get_llm", lambda: fake)
     out = intake(client, "pothole in Loha")
     assert out["suggestion"]["method"] == "knn-evidence"
+
+
+def test_voice_sends_a_content_type_sarvam_accepts(client, monkeypatch):
+    """Browsers label recordings 'audio/webm;codecs=opus'; Sarvam rejects the parameter."""
+    import httpx
+
+    from app import speech
+
+    seen = {}
+
+    def fake_post(url, headers=None, data=None, files=None, timeout=None):
+        seen["ctype"] = files["file"][2]
+        return httpx.Response(
+            200,
+            json={"transcript": "हमारे गांव में पानी नहीं आ रहा है।", "language_code": "hi-IN"},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(speech.httpx, "post", fake_post)
+    monkeypatch.setattr(speech.get_settings(), "sarvam_api_key", "test-key")
+    r = client.post(
+        "/agent/voice",
+        files={"audio": ("voice.webm", b"fake-audio", "audio/webm;codecs=opus")},
+        data={"language": "hi"},
+    )
+    assert r.status_code == 200, r.text
+    assert seen["ctype"] == "audio/webm"
+    assert r.json()["detected_language"] == "hi"
+    assert r.json()["intake"]["draft"]["language"] in {"hi", "en", "mr"}
+
+
+def test_speech_clean_content_type_and_error_message(monkeypatch):
+    import httpx
+
+    from app import speech
+
+    assert speech.clean_content_type("audio/webm;codecs=opus") == "audio/webm"
+    assert speech.clean_content_type("AUDIO/MP4") == "audio/mp4"
+    assert speech.clean_content_type("text/plain") == "application/octet-stream"
+
+    def bad(url, **kw):
+        return httpx.Response(
+            400,
+            json={"error": {"message": "Invalid file type"}},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(speech.httpx, "post", bad)
+    monkeypatch.setattr(speech.get_settings(), "sarvam_api_key", "test-key")
+    try:
+        speech.transcribe(b"x", "a.webm", "audio/webm", None)
+        raise AssertionError("expected SpeechUnavailable")
+    except speech.SpeechUnavailable as exc:
+        assert "400" in str(exc) and "Invalid file type" in str(exc)

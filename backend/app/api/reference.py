@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import auth
+from app.auth import CurrentUser
 from app.db import get_db
 from app.embeddings import get_embedder
 from app.models import Category, Department, HistoryCase
@@ -60,6 +62,7 @@ def list_history(
     limit: int = 50,
     offset: int = 0,
     db: Session = Depends(get_db),
+    _: CurrentUser = Depends(auth.staff),
 ):
     stmt = select(HistoryCase).order_by(HistoryCase.grievance_id)
     if category_id:
@@ -71,7 +74,9 @@ def list_history(
 
 @router.post("/history/search", response_model=HistorySearchOut, tags=["history"])
 @root_observe(name="search-history", as_type="retriever", capture_input=False, capture_output=False)
-def search_history(body: HistorySearchIn, db: Session = Depends(get_db)):
+def search_history(
+    body: HistorySearchIn, db: Session = Depends(get_db), _: CurrentUser = Depends(auth.staff)
+):
     """Top-k semantically similar past cases (Case Memory / RAG)."""
     annotate(
         input={

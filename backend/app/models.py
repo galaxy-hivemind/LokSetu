@@ -19,6 +19,13 @@ def as_utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
 
+class Role(StrEnum):
+    OFFICER = "officer"
+    SUPERVISOR = "supervisor"
+    ADMIN = "admin"
+    AGENT = "agent"  # service account for the AI agent calling the API
+
+
 class Actor(StrEnum):
     AI_SYSTEM = "AI_SYSTEM"
     HUMAN_OFFICER = "HUMAN_OFFICER"
@@ -42,6 +49,31 @@ class Priority(StrEnum):
     MEDIUM = "MEDIUM"
     HIGH = "HIGH"
     CRITICAL = "CRITICAL"
+
+
+# ---------------------------------------------------------------- people
+
+
+class User(Base):
+    """A staff account. Citizens file complaints without an account (they get an access code)."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    display_name: Mapped[str] = mapped_column(String(200))
+    password_hash: Mapped[str] = mapped_column(String(300))
+    role: Mapped[str] = mapped_column(String(16))
+    # Officers see only their own department's cases unless scope == "all".
+    department_id: Mapped[str | None] = mapped_column(
+        ForeignKey("departments.department_id"), nullable=True
+    )
+    scope: Mapped[str] = mapped_column(String(16), default="department")
+    # May see the identity of citizens in identity-hiding categories (for their department).
+    can_view_identity: Mapped[bool] = mapped_column(Boolean, default=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 # ---------------------------------------------------------------- reference data
@@ -143,6 +175,9 @@ class Grievance(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     ref_no: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    # Secret known to the citizen. Reference numbers are sequential, so tracking, confirming
+    # or disputing a complaint needs this code as well.
+    access_code: Mapped[str | None] = mapped_column(String(12), nullable=True)
 
     # Citizen-provided content
     citizen_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -170,6 +205,10 @@ class Grievance(Base):
     classification_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     policy_decision: Mapped[str | None] = mapped_column(String(32), nullable=True)
     policy_rule: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    classification_rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    classification_model: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Past cases retrieved as supporting evidence (never the decision itself).
+    evidence: Mapped[list | None] = mapped_column(JSON, nullable=True)
     ai_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     sentiment: Mapped[str | None] = mapped_column(String(32), nullable=True)
     breach_risk: Mapped[float | None] = mapped_column(Float, nullable=True)

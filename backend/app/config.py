@@ -51,6 +51,19 @@ class Settings(BaseSettings):
     # Exposes /demo/* helpers (age a case, force a scan) for recorded demos. Never in production.
     demo_mode: bool = False
 
+    # Sign-in. JWT_SECRET must be set in production; in development a random one is generated at
+    # start (tokens then stop working on restart).
+    environment: str = "development"
+    jwt_secret: str | None = None
+    jwt_hours: int = 8
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    # Demo accounts (supervisor, admin, agent and one officer per department) are created when
+    # the users table is empty. Never enabled in production unless DEMO_PASSWORD is set.
+    seed_demo_users: bool = True
+    demo_password: str = "loksetu-demo"
+    # Per-IP limit for the public citizen endpoints (protects the LLM quota). 0 disables it.
+    public_rate_limit_per_minute: int = 40
+
     # Observability (Langfuse). Tracing is disabled when keys are missing.
     langfuse_public_key: str | None = None
     langfuse_secret_key: str | None = None

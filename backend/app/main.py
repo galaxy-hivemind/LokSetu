@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 
 from app.api import agent, grievances, insights, ops, reference
+from app.api import auth as auth_api
 from app.config import get_settings
 from app.db import SessionLocal, engine, init_db
 from app.models import Category, HistoryCase
@@ -37,11 +38,13 @@ async def lifespan(_: FastAPI):
     init_tracing()
     settings = get_settings()
     if settings.auto_seed:
+        from app.accounts import ensure_demo_users
         from app.seed import is_seeded, seed
 
         with SessionLocal() as db:
             if not is_seeded(db):
                 log.info("Seeding from %s: %s", settings.data_dir, seed(db))
+            ensure_demo_users(db)
             # Real embeddings are rate limited on free API tiers, so finish them in the background.
             if settings.resolved_embedding_provider == "hash":
                 _embed_in_background()  # instant and offline
@@ -64,7 +67,13 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in get_settings().cors_origins.split(",") if o.strip()],
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+app.include_router(auth_api.router)
 app.include_router(agent.router)
 app.include_router(reference.router)
 app.include_router(grievances.router)

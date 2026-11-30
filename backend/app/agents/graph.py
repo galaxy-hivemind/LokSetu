@@ -346,7 +346,17 @@ def file_node(state: _State, config: RunnableConfig) -> dict:
             ctx=ctx,
         ),
     )
-    actions.record_policy(db, g, decision, ctx, ai_summary=draft.summary, sentiment=draft.sentiment)
+    actions.record_policy(
+        db,
+        g,
+        decision,
+        ctx,
+        ai_summary=draft.summary,
+        sentiment=draft.sentiment,
+        evidence=[e.model_dump() for e in _evidence(state["matches"])],
+        rationale=sug.rationale,
+        model=sug.method,
+    )
     actions.assign_department(db, g, ctx, force_human=decision.requires_human)
     annotate(
         input={
@@ -446,7 +456,7 @@ def notify_node(state: _State, config: RunnableConfig) -> dict:
     extra = T.HUMAN_EXTRA[lg] if g.policy_decision == policy.HUMAN_REVIEW else ""
     message = T.REGISTERED[lg].format(
         ref=g.ref_no, dept=dept.department_name, date=due, extra=extra
-    )
+    ) + T.CODE_NOTE[lg].format(code=g.access_code)
     ctx = ActorContext(
         actor=Actor.AI_SYSTEM,
         model=_model_name(),
@@ -588,6 +598,7 @@ def run_submit(db: Session, body: SubmitIn) -> SubmitOut:
         sug = Suggestion(**state["suggestion"])
         out = SubmitOut(
             grievance=GrievanceOut.model_validate(g),
+            access_code=g.access_code or "",
             policy=PolicyOut(**decision.as_dict()),
             suggestion=sug,
             evidence=_evidence(state["matches"]),

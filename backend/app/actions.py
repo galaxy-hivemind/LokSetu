@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import audit
+from app.auth import new_access_code
 from app.config import get_settings
 from app.lifecycle import check_transition
 from app.models import (
@@ -76,6 +77,7 @@ def create_grievance(db: Session, data: GrievanceCreate) -> Grievance:
     now = datetime.now(UTC)
     g = Grievance(
         ref_no=_next_ref_no(db),
+        access_code=new_access_code(),
         citizen_name=data.citizen_name,
         citizen_contact=data.citizen_contact,
         language=data.language,
@@ -112,6 +114,9 @@ def record_policy(
     ctx: ActorContext,
     ai_summary: str | None = None,
     sentiment: str | None = None,
+    evidence: list | None = None,
+    rationale: str | None = None,
+    model: str | None = None,
 ) -> Grievance:
     """Store the policy gate's decision and the exact rule on the grievance, and audit it."""
     before = {"sensitive": g.sensitive, "policy_decision": g.policy_decision}
@@ -119,6 +124,9 @@ def record_policy(
     g.policy_rule = decision.rule_id
     g.ai_summary = ai_summary
     g.sentiment = sentiment
+    g.evidence = evidence
+    g.classification_rationale = rationale
+    g.classification_model = model
     if decision.sensitive_override:
         # Rule P6: treat this case as sensitive even though its category is not.
         g.sensitive = True

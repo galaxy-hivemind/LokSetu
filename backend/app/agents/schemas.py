@@ -100,6 +100,7 @@ class PolicyOut(BaseModel):
 
 class SubmitOut(BaseModel):
     grievance: GrievanceOut
+    access_code: str
     policy: PolicyOut
     suggestion: Suggestion
     evidence: list[Evidence]

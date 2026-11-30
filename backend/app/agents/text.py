@@ -126,6 +126,11 @@ REGISTERED = {
     "hi": "आपकी शिकायत {ref} {dept} में दर्ज हो गई है। अपेक्षित समाधान तिथि: {date}।{extra}",
     "mr": "तुमची तक्रार {ref} {dept} कडे नोंदवली गेली आहे. अपेक्षित निराकरण तारीख: {date}.{extra}",
 }
+CODE_NOTE = {
+    "en": " Your access code is {code}. Keep it safe: you need it to track this complaint.",
+    "hi": " आपका एक्सेस कोड {code} है। इसे संभालकर रखें: शिकायत ट्रैक करने के लिए इसकी जरूरत होगी।",
+    "mr": " तुमचा ॲक्सेस कोड {code} आहे. तो जपून ठेवा: तक्रार ट्रॅक करण्यासाठी तो लागेल.",
+}
 HUMAN_EXTRA = {
     "en": " An officer will review it personally.",
     "hi": " एक अधिकारी इसकी व्यक्तिगत समीक्षा करेंगे।",
