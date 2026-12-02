@@ -59,7 +59,7 @@ function Thumb({ photo, code, label }: { photo: Photo; code?: string; label: str
         type="button"
         onClick={() => src && setOpen(true)}
         aria-label={label}
-        className="slow relative block h-24 w-32 overflow-hidden border border-line bg-canvas hover:border-brand-600"
+        className="slow relative block h-24 w-32 overflow-hidden rounded-xl border border-line-strong bg-canvas hover:border-brand-500"
       >
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -274,15 +274,15 @@ export function OfficerPhotos({
         )}
       </div>
       {aiOff && (
-        <p className="max-w-[60ch] border-l-2 border-ochre pl-4 text-[13px] text-ochre">
+        <p className="max-w-[60ch] rounded-xl bg-ochre-bg px-4 py-3 text-[13px] text-ochre">
           AI photo comparison is off for sensitive and identity-protected cases, because photos can show people. Compare them yourself.
         </p>
       )}
       <ErrorNote message={error} />
       {latest && (
-        <div className="rise border border-line bg-canvas px-5 py-4">
+        <div className="rise rounded-2xl bg-brand-50 px-5 py-4">
           <div className="flex items-baseline justify-between gap-4">
-            <p className="display text-[20px]">{AFTER_WORDS[latest.result.after_status] ?? latest.result.after_status}</p>
+            <p className="text-[18px] font-bold">{AFTER_WORDS[latest.result.after_status] ?? latest.result.after_status}</p>
             <AiLabel />
           </div>
           <p className="mt-1 text-[12px] text-muted">

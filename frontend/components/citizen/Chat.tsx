@@ -220,12 +220,12 @@ export function Chat({
       <div className="min-h-[46vh] space-y-9 pb-10">
         {empty ? (
           <div className="pt-4">
-            <h2 className="display rise text-[clamp(2.4rem,6vw,4.2rem)]">{t.headline}</h2>
+            <h2 className="display rise text-[clamp(2rem,4.6vw,3.1rem)]">{t.headline}</h2>
             <div className="rise mt-10 flex items-center gap-6" style={delay(300)}>
               <button
                 onClick={() => void toggleRecording()}
                 aria-label={t.mic}
-                className="breathe slow relative grid h-20 w-20 shrink-0 place-items-center rounded-full bg-brand-600 text-paper hover:bg-brand-900"
+                className="breathe slow relative grid h-20 w-20 shrink-0 place-items-center rounded-full bg-brand-600 text-white shadow-[0_16px_32px_-12px_rgba(36,71,201,0.9)] hover:bg-brand-700"
               >
                 <Mic size={28} />
               </button>
@@ -235,15 +235,15 @@ export function Chat({
               <p className="label rise" style={delay(600)}>
                 {t.orExample}
               </p>
-              <ul className="mt-3">
+              <ul className="mt-3 flex flex-wrap gap-3">
                 {t.examples.map((ex, i) => (
-                  <li key={ex} className="rise border-t border-line last:border-b" style={delay(750 + i * 160)}>
+                  <li key={ex} className="rise" style={delay(750 + i * 160)}>
                     <button
                       onClick={() => void send(ex)}
-                      className="group slow flex w-full items-center justify-between gap-6 py-4 text-left text-[16px] hover:pl-2"
+                      className="group slow flex items-center gap-3 rounded-full border border-line-strong bg-white px-5 py-3 text-left text-[14px] font-semibold shadow-card hover:border-brand-500 hover:text-brand-600"
                     >
                       <span>{ex}</span>
-                      <span className="slow text-muted group-hover:translate-x-1 group-hover:text-ink">
+                      <span className="slow text-brand-500 group-hover:translate-x-1">
                         <Arrow />
                       </span>
                     </button>
@@ -286,7 +286,7 @@ export function Chat({
         <div ref={endRef} />
       </div>
 
-      <div className="sticky bottom-0 -mx-1 border-t border-line-strong bg-canvas/95 px-1 pb-5 pt-4 backdrop-blur-[2px]">
+      <div className="sticky bottom-0 -mx-1 px-1 pb-5 pt-4">
         <div className="mb-3">
           <ErrorNote message={error} />
         </div>
@@ -296,7 +296,7 @@ export function Chat({
           </p>
         )}
         <form
-          className="flex items-end gap-5"
+          className="card flex items-end gap-3 p-3"
           onSubmit={(e) => {
             e.preventDefault();
             void send(input);
@@ -308,7 +308,7 @@ export function Chat({
             disabled={busy && !recording}
             aria-label={recording ? t.micStop : t.mic}
             className={`slow relative grid h-11 w-11 shrink-0 place-items-center rounded-full border disabled:opacity-40 ${
-              recording ? "breathe border-verm bg-verm text-paper" : "border-ink text-ink hover:bg-ink hover:text-paper"
+              recording ? "breathe border-verm bg-verm text-white" : "border-brand-200 bg-brand-50 text-brand-600 hover:bg-brand-600 hover:text-white"
             }`}
           >
             {recording ? <Stop /> : <Mic />}
@@ -328,13 +328,13 @@ export function Chat({
               }
             }}
             placeholder={t.placeholder}
-            className={`${inputCls} max-h-32 resize-none text-[16px]`}
+            className={`${inputCls} max-h-32 resize-none !border-0 !bg-transparent !shadow-none text-[16px]`}
             disabled={!!result}
           />
           <button
             type="submit"
             disabled={busy || !input.trim() || !!result}
-            className="slow flex items-center gap-2 pb-2 text-[13px] font-medium text-brand-600 hover:text-brand-900 disabled:text-line-strong"
+            className="slow flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-brand-700 disabled:bg-line-strong"
           >
             {t.send} <Arrow size={15} />
           </button>
@@ -360,7 +360,7 @@ function Message({
   if (role === "user") {
     return (
       <div className="rise flex justify-end">
-        <p className="max-w-[85%] rounded-[2px] bg-brand-600 px-5 py-3.5 text-[16px] leading-relaxed text-paper">
+        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-brand-600 px-5 py-3.5 text-[16px] leading-relaxed text-white shadow-[0_10px_22px_-12px_rgba(36,71,201,0.8)]">
           {voice && <Mic size={13} />}
           {voice && <span className="sr-only">voice message </span>}
           {voice ? " " : ""}
@@ -370,9 +370,9 @@ function Message({
     );
   }
   return (
-    <div className="rise grid gap-x-6 gap-y-1 sm:grid-cols-[5.5rem_1fr]">
-      <span className="label pt-1.5">LokSetu</span>
-      <p className="max-w-[60ch] text-[17px] leading-[1.65]">
+    <div className="rise flex items-start gap-3">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-100 text-[13px] font-extrabold text-brand-600">L</span>
+      <p className="card max-w-[60ch] rounded-tl-md px-5 py-3.5 text-[16px] leading-[1.65]">
         {text}
         <button
           onClick={() => speak(text, lang)}
@@ -415,14 +415,14 @@ function DraftCard(props: {
   const { draft, suggestion, categories, lang, patch, busy } = props;
   const t = T[lang];
   return (
-    <section className="rise border border-line-strong bg-paper p-6 sm:p-8" aria-label={t.draftTitle}>
+    <section className="card rise p-6 sm:p-8" aria-label={t.draftTitle}>
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h3 className="display text-[clamp(1.7rem,3.4vw,2.3rem)]">{t.draftTitle}</h3>
         <AiLabel />
       </div>
       <p className="mt-2 max-w-[56ch] text-[13px] text-muted">{t.draftHint}</p>
       {draft.description && (
-        <blockquote className="display mt-6 border-l border-brand-600 pl-5 text-[21px] italic leading-snug text-ink/90">
+        <blockquote className="mt-6 rounded-xl bg-brand-50 px-5 py-4 text-[17px] font-semibold leading-snug text-brand-900">
           {draft.description}
         </blockquote>
       )}
@@ -526,15 +526,15 @@ function ResultCard({
   const g = result.grievance;
   const human = result.policy.decision === "HUMAN_REVIEW";
   return (
-    <section className="rise border border-line-strong bg-paper p-6 sm:p-8" aria-label={t.registered}>
-      <p className="flex items-center gap-2 text-[13px] text-moss">
+    <section className="card rise p-6 sm:p-8" aria-label={t.registered}>
+      <p className="inline-flex items-center gap-2 rounded-full bg-moss-bg px-3 py-1.5 text-[13px] font-semibold text-moss">
         <Check size={15} /> {t.registered}
       </p>
       <p className="label mt-8">{t.refNo}</p>
       <p className="figure fade mt-2 text-[clamp(2.2rem,7vw,4rem)]" style={delay(300)}>
         {g.ref_no}
       </p>
-      <div className="mt-8 border-l-2 border-brand-600 bg-brand-50/60 px-5 py-4">
+      <div className="mt-8 rounded-2xl bg-brand-50 px-5 py-4">
         <p className="label">{t.accessCode}</p>
         <div className="mt-1 flex flex-wrap items-center gap-x-6 gap-y-2">
           <p className="mono text-[28px] font-medium tracking-[0.25em]">{result.access_code}</p>
@@ -552,13 +552,13 @@ function ResultCard({
           <dd className="mt-1 text-[16px]">{fmtDate(g.sla_due_at)}</dd>
         </div>
       </dl>
-      <p className={`mt-8 border-l-2 pl-4 text-[15px] ${human ? "border-ochre text-ochre" : "border-moss text-moss"}`}>
+      <p className={`mt-8 rounded-xl px-4 py-3 text-[15px] font-medium ${human ? "bg-ochre-bg text-ochre" : "bg-moss-bg text-moss"}`}>
         {human ? t.humanReview : t.routed}
       </p>
       <CitizenPhotos lang={lang} refNo={g.ref_no} code={result.access_code} />
       <div className="mt-8">
         <p className="label">{t.simulated}</p>
-        <p className="display mt-2 max-w-[52ch] text-[19px] italic leading-snug text-ink/85">{result.notification}</p>
+        <p className="mt-2 max-w-[56ch] rounded-xl bg-canvas px-4 py-3 text-[15px] leading-snug text-ink/85">{result.notification}</p>
       </div>
       <div className="mt-10 flex flex-wrap gap-3">
         <Button onClick={onTrack}>
@@ -581,7 +581,7 @@ function CopyButton({ text, label, done }: { text: string; label: string; done: 
         setCopied(true);
         setTimeout(() => setCopied(false), 2400);
       }}
-      className="u-link pb-0.5 text-[12px] text-brand-600"
+      className="rounded-lg px-2 py-1 text-[12px] font-semibold text-brand-600 hover:bg-brand-100"
     >
       {copied ? done : label}
     </button>

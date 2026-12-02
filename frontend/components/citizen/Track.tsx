@@ -65,9 +65,9 @@ export function Track({ lang, initialRef, initialCode }: { lang: Lang; initialRe
 
   return (
     <div className="rise">
-      <h2 className="display text-[clamp(2.2rem,5vw,3.4rem)]">{t.trackTitle}</h2>
+      <h2 className="display text-[clamp(1.8rem,4vw,2.6rem)]">{t.trackTitle}</h2>
       <form
-        className="mt-8 flex items-end gap-5"
+        className="card mt-6 flex flex-wrap items-end gap-5 p-5 sm:p-6"
         onSubmit={(e) => {
           e.preventDefault();
           void load();
@@ -109,12 +109,12 @@ export function Track({ lang, initialRef, initialCode }: { lang: Lang; initialRe
 
       {data && (
         <div className="mt-12 space-y-10">
-          <div className="rise border-t border-line-strong pt-6">
+          <div className="card rise p-6 sm:p-8">
             <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
               <p className="figure text-[clamp(1.8rem,4vw,2.8rem)]">{data.ref_no}</p>
               <Badge tone={statusTone(data.status)}>{t.statusName[data.status] ?? data.status}</Badge>
               <button
-                className="u-link slow ml-auto pb-0.5 text-[12px] text-muted hover:text-ink"
+                className="slow ml-auto rounded-lg px-3 py-1.5 text-[12px] font-semibold text-brand-600 hover:bg-brand-100"
                 onClick={() => void load(data.ref_no, code)}
                 disabled={busy}
               >
@@ -133,10 +133,10 @@ export function Track({ lang, initialRef, initialCode }: { lang: Lang; initialRe
             </dl>
           </div>
 
-          {data.human_review && <p className="border-l-2 border-ochre pl-4 text-[15px] text-ochre">{t.humanReview}</p>}
+          {data.human_review && <p className="rounded-xl bg-ochre-bg px-4 py-3 text-[15px] font-medium text-ochre">{t.humanReview}</p>}
 
           {data.awaiting_citizen && (
-            <div className="rise border-l-2 border-steel bg-steel-bg/40 px-5 py-5">
+            <div className="card rise !bg-steel-bg/50 p-6">
               <p className="display text-[22px]">{t.awaiting}</p>
               {disputing ? (
                 <div className="mt-4 space-y-4">
@@ -170,12 +170,12 @@ export function Track({ lang, initialRef, initialCode }: { lang: Lang; initialRe
 
           <CitizenPhotos lang={lang} refNo={data.ref_no} code={code.trim().toUpperCase()} />
 
-          <div>
-            <h3 className="label">{t.progress}</h3>
-            <ol className="mt-5 ml-[5px] border-l border-line-strong">
+          <div className="card p-6 sm:p-8">
+            <h3 className="text-[16px] font-bold">{t.progress}</h3>
+            <ol className="mt-6 ml-[6px] border-l-2 border-brand-100">
               {data.events.map((e, i) => (
                 <li key={i} className="rise relative pb-7 pl-8 last:pb-0" style={delay(300 + i * 220)}>
-                  <span aria-hidden className="absolute -left-[5px] top-[7px] h-[9px] w-[9px] rounded-full border border-brand-600 bg-canvas" />
+                  <span aria-hidden className="absolute -left-[7px] top-[5px] h-[13px] w-[13px] rounded-full border-[3px] border-white bg-brand-600 shadow-[0_0_0_1px_#2447c9]" />
                   <p className="text-[16px]">{e.label}</p>
                   <p className="mt-0.5 text-[12px] text-muted">
                     {fmtTime(e.at)} · <span className={e.by === "Officer" ? "text-moss" : e.by === "AI assistant" ? "text-steel" : ""}>{t.by[e.by]}</span>

@@ -48,7 +48,7 @@ const ACTOR_COLOR: Record<string, string> = {
 function Section({ heading, children, aside }: { heading: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <section className="border-t border-line px-7 py-6">
-      <h3 className="label">{heading}</h3>
+      <h3 className="text-[15px] font-bold">{heading}</h3>
       {aside && <p className="mt-1 text-[12px] text-muted">{aside}</p>}
       <div className="mt-4">{children}</div>
     </section>
@@ -112,7 +112,7 @@ export function CaseDrawer({
 
   if (!data) {
     return (
-      <aside className="h-full overflow-y-auto bg-paper p-7" aria-label="Case file">
+      <aside className="h-full overflow-y-auto p-7" aria-label="Case file">
         <div className="flex justify-between">
           <p className="fade text-[14px] text-muted">{error ?? "Opening the case file…"}</p>
           <button onClick={onClose} aria-label="Close case file" className="slow text-muted hover:text-ink">
@@ -132,11 +132,11 @@ export function CaseDrawer({
   const maskedIdentity = g.identity_hiding && g.citizen_name?.startsWith("[hidden");
 
   return (
-    <aside className="h-full overflow-y-auto bg-paper" aria-label={`Case file ${g.ref_no}`}>
-      <div className="sticky top-0 z-10 border-b border-line bg-paper/95 px-7 py-5 backdrop-blur-[2px]">
+    <aside className="h-full overflow-y-auto" aria-label={`Case file ${g.ref_no}`}>
+      <div className="sticky top-0 z-10 border-b border-line bg-white/90 px-7 py-5 backdrop-blur">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="figure text-[34px]">{g.ref_no}</p>
+            <p className="figure text-[28px]">{g.ref_no}</p>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
               <Badge tone={statusTone(g.status)}>{title(g.status)}</Badge>
               <Badge tone={priorityTone(g.priority)}>
@@ -185,7 +185,7 @@ export function CaseDrawer({
 
           {panel && (
             <form
-              className="rise mt-5 space-y-4 border-l border-brand-600 pl-5"
+              className="rise mt-5 space-y-4 rounded-2xl bg-brand-50 p-5"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (panel === "reject") void setStatus("REJECTED", text);
@@ -229,7 +229,7 @@ export function CaseDrawer({
         </div>
 
         <Section heading="The complaint">
-          <p className="display text-[22px] leading-snug">{g.original_text}</p>
+          <p className="rounded-xl bg-brand-50 px-4 py-3.5 text-[17px] font-semibold leading-snug text-brand-900">{g.original_text}</p>
           {g.transcript && <p className="mt-2 text-[12px] text-muted">Voice transcript: {g.transcript}</p>}
           <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4">
             <Fact label="Where">
@@ -245,7 +245,7 @@ export function CaseDrawer({
             <Fact label="Department, assignee">{g.assignee ?? g.department_id}</Fact>
           </dl>
           {maskedIdentity && (
-            <p className="mt-4 border-l-2 border-ochre pl-3 text-[12px] text-ochre">
+            <p className="mt-4 rounded-xl bg-ochre-bg px-3 py-2 text-[12px] text-ochre">
               Identity is hidden for this category. Only a supervisor with the right role sees it.
             </p>
           )}

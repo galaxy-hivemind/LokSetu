@@ -24,8 +24,8 @@ const METRICS: { id: Metric; label: string; blurb: string }[] = [
   { id: "sensitive", label: "Sensitive", blurb: "Open sensitive cases, which only a person may close." },
 ];
 
-const BASE = [236, 230, 215]; // warm paper
-const TARGET: Record<Metric, number[]> = { open: [31, 58, 95], risk: [180, 66, 30], sensitive: [122, 36, 16] };
+const BASE = [231, 237, 252]; // pale blue
+const TARGET: Record<Metric, number[]> = { open: [36, 71, 201], risk: [226, 112, 18], sensitive: [201, 40, 52] };
 
 function mix(metric: Metric, t: number): { fill: string; dark: boolean } {
   const to = TARGET[metric];
@@ -95,14 +95,14 @@ export function TalukaMap({ rows }: { rows: GeoRow[] }) {
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-        <div role="tablist" aria-label="Map measure" className="flex gap-7 text-[13px]">
+        <div role="tablist" aria-label="Map measure" className="inline-flex gap-1 rounded-full bg-brand-50 p-1 text-[13px] font-semibold">
           {METRICS.map((m) => (
             <button
               key={m.id}
               role="tab"
               aria-selected={metric === m.id}
               onClick={() => setMetric(m.id)}
-              className={`u-link pb-1 ${metric === m.id ? "text-ink" : "text-muted hover:text-ink"}`}
+              className={`slow rounded-full px-4 py-1.5 ${metric === m.id ? "bg-brand-600 text-white" : "text-muted hover:text-ink"}`}
             >
               {m.label}
             </button>
@@ -113,7 +113,7 @@ export function TalukaMap({ rows }: { rows: GeoRow[] }) {
 
       <div className="mt-6 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div>
-          {failed && <p className="border-l-2 border-ochre pl-3 text-[13px] text-ochre">The boundary file could not be loaded. The table still has every number.</p>}
+          {failed && <p className="rounded-xl bg-ochre-bg px-3 py-2 text-[13px] text-ochre">The boundary file could not be loaded. The table still has every number.</p>}
           {!shapes && !failed && <div className="fade grid aspect-[4/5] place-items-center text-[13px] text-muted">Drawing the district…</div>}
           {shapes && (
             <svg
@@ -221,7 +221,7 @@ export function TalukaMap({ rows }: { rows: GeoRow[] }) {
                 ))}
               </dl>
               {sel.repeated_issue && (
-                <p className="mt-5 border-l-2 border-verm pl-3 text-[13px] text-verm">
+                <p className="mt-5 rounded-xl bg-verm-bg px-3 py-2 text-[13px] text-verm">
                   A repeated issue: three or more reports from one locality within 90 days. It may need a root-cause fix.
                 </p>
               )}
@@ -256,7 +256,7 @@ export function TalukaMap({ rows }: { rows: GeoRow[] }) {
               <p className="label">All talukas, most affected first</p>
               <table className="mt-3 w-full text-left text-[14px]">
                 <caption className="sr-only">Talukas ranked by {METRICS.find((m) => m.id === metric)?.label}</caption>
-                <thead className="border-y border-line-strong text-[11px] uppercase tracking-[0.12em] text-muted">
+                <thead className="border-y border-line-strong text-[12px] font-semibold text-muted">
                   <tr>
                     <th scope="col" className="py-2 font-medium">Taluka</th>
                     <th scope="col" className="py-2 text-right font-medium">Open</th>
@@ -267,7 +267,7 @@ export function TalukaMap({ rows }: { rows: GeoRow[] }) {
                 </thead>
                 <tbody>
                   {ranked.map((r) => (
-                    <tr key={r.taluka} className="slow border-b border-line hover:bg-paper">
+                    <tr key={r.taluka} className="slow border-b border-line hover:bg-brand-50/60">
                       <td className="py-2">
                         <button onClick={() => setSelected(r.taluka)} className="u-link pb-0.5 text-left">
                           {r.taluka}

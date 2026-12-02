@@ -10,7 +10,7 @@ Next.js (App Router, TypeScript, Tailwind) front end for the LokSetu API.
 
 ## Visual language
 
-Warm paper (`canvas`, `paper`), warm ink, and one deep blue (`brand-600`) with vermilion kept for danger and the single emphasis word on the home page. Headlines use Instrument Serif (Tiro Devanagari Marathi for Devanagari), body text Hanken Grotesk, references and codes IBM Plex Mono, and big numbers a light sans (`.figure`) because the serif's "1" looks like an "l". Structure comes from hairline rules rather than boxes and shadows; status is a quiet dot and a word, not a filled pill.
+A soft blue-lavender canvas with white, generously rounded cards and gentle blue shadows, one confident blue (`brand-600`), and tinted pill badges and icon tiles (`Badge`, `Tile`, `StatCard` in `components/ui.tsx`). Type is Plus Jakarta Sans (Noto Sans Devanagari for Marathi and Hindi), with bold headlines. The app shell is a sidebar (`components/Nav.tsx`): light for citizens, dark navy for the officer and supervisor pages. Charts on the supervisor dashboard are small dependency-free SVG components (`components/supervisor/Charts.tsx`) drawn from live data. Motion stays calm and respects reduced-motion. Citizen tracking lives at `/track`, sharing the portal with `/citizen`.
 
 Motion is deliberately slow: content rises in over 0.9 to 1.5 s with staggered delays, underlines draw in over 0.7 s, meters fill over 1.5 s, hover changes take 0.5 s, and the microphone breathes on a 4.5 s loop. Everything is switched off under `prefers-reduced-motion`. The tokens and keyframes live in `app/globals.css`; the primitives in `components/ui.tsx`.
 

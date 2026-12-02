@@ -2,7 +2,7 @@
 
 import { daysLeft, pct, title } from "@/lib/format";
 import type { Category, Grievance } from "@/lib/types";
-import { Badge, Bar, riskTone, statusTone } from "@/components/ui";
+import { Badge, Bar, priorityTone, riskTone, statusTone } from "@/components/ui";
 
 const OPEN = ["SUBMITTED", "ROUTED", "HUMAN_REVIEW", "IN_PROGRESS", "REOPENED"];
 
@@ -16,13 +16,6 @@ export const TABS: { id: string; label: string; match: (g: Grievance) => boolean
   { id: "closed", label: "Closed", match: (g) => g.status === "CLOSED" || g.status === "REJECTED" },
   { id: "all", label: "All", match: () => true },
 ];
-
-const PRIORITY_COLOR: Record<string, string> = {
-  CRITICAL: "border-verm text-verm",
-  HIGH: "border-ochre text-ochre",
-  MEDIUM: "border-steel text-steel",
-  LOW: "border-line-strong text-muted",
-};
 
 function Sla({ g, now }: { g: Grievance; now: number | null }) {
   if (!OPEN.includes(g.status)) return <span className="text-muted">-</span>;
@@ -57,14 +50,14 @@ export function Queue({
   compact: boolean;
 }) {
   if (rows.length === 0) {
-    return <p className="fade border-t border-line py-16 text-center text-[14px] text-muted">Nothing here. New complaints appear on their own.</p>;
+    return <p className="card fade py-16 text-center text-[14px] text-muted">Nothing here. New complaints appear on their own.</p>;
   }
   // Wide screens show every column; narrower ones (or an open case file) keep the essentials.
   const grid = compact ? "grid-cols-[6.5rem_1fr_9rem]" : "grid-cols-[6.5rem_1fr_9rem] 2xl:grid-cols-[7rem_1fr_14rem_10rem_9rem_8.5rem]";
   const wide = compact ? "hidden" : "hidden 2xl:block";
   return (
-    <div role="table" aria-label="Complaints queue, highest priority first">
-      <div role="row" className={`grid ${grid} gap-x-6 border-b border-line-strong pb-3`}>
+    <div role="table" aria-label="Complaints queue, highest priority first" className="card overflow-hidden">
+      <div role="row" className={`grid ${grid} gap-x-6 bg-brand-50/70 px-5 py-3.5`}>
         <span role="columnheader" className="label">Priority</span>
         <span role="columnheader" className="label">Complaint</span>
         <span role="columnheader" className={`label ${wide}`}>Category</span>
@@ -81,11 +74,11 @@ export function Queue({
             role="row"
             onClick={() => onSelect(g.ref_no)}
             style={{ "--d": `${Math.min(i, 10) * 90}ms` } as React.CSSProperties}
-            className={`rise slow grid ${grid} cursor-pointer gap-x-6 border-b border-line py-5 hover:bg-paper ${on ? "bg-paper" : ""}`}
+            className={`rise slow grid ${grid} cursor-pointer gap-x-6 border-t border-line px-5 py-5 hover:bg-brand-50/50 ${on ? "bg-brand-50" : ""}`}
           >
-            <div role="cell" className={`border-l-[3px] pl-3 ${PRIORITY_COLOR[g.priority]}`}>
-              <p className="label !text-current">{g.priority}</p>
-              <p className="num mt-1 text-[12px] text-muted">score {g.priority_score ?? "n/a"}</p>
+            <div role="cell">
+              <Badge tone={priorityTone(g.priority)}>{g.priority}</Badge>
+              <p className="num mt-1.5 text-[12px] text-muted">score {g.priority_score ?? "n/a"}</p>
             </div>
             <div role="cell" className="min-w-0">
               <button
@@ -93,7 +86,7 @@ export function Queue({
                   e.stopPropagation();
                   onSelect(g.ref_no);
                 }}
-                className="u-link mono pb-0.5 text-brand-600"
+                className="mono text-brand-600 hover:underline"
               >
                 {g.ref_no}
               </button>
