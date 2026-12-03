@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     # Set on Vercel: flush traces after each request, because the function freezes afterwards.
     serverless: bool = Field(default=False, validation_alias=AliasChoices("SERVERLESS", "VERCEL"))
     jwt_hours: int = 8
+    # Citizens sign in with Google: the OAuth web client ID (public, *.apps.googleusercontent.com).
+    google_client_id: str | None = None
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     # Demo accounts (supervisor, admin, agent and one officer per department) are created when
     # the users table is empty. Never enabled in production unless DEMO_PASSWORD is set.

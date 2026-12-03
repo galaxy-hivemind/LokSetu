@@ -7,27 +7,68 @@ import { Grid, Help, Home, Info, List, Logo, Logout, Search, Shield } from "@/co
 
 type Item = { href: string; label: string; icon: React.ReactNode; match?: (p: string) => boolean };
 
+type Area = "home" | "citizen" | "officer" | "supervisor";
+
+function areaOf(path: string): Area {
+  if (path === "/officer" || path.startsWith("/officer/")) return "officer";
+  if (path === "/supervisor" || path.startsWith("/supervisor/")) return "supervisor";
+  if (path.startsWith("/citizen") || path.startsWith("/track")) return "citizen";
+  return "home";
+}
+
+const PORTAL_LABEL: Record<Area, string> = {
+  home: "Every voice heard. Every grievance addressed.",
+  citizen: "Citizen portal",
+  officer: "Officer portal",
+  supervisor: "Supervisor portal",
+};
+const SIGN_OUT_TO: Record<Area, string> = {
+  home: "/",
+  citizen: "/citizen",
+  officer: "/officer/login",
+  supervisor: "/supervisor/login",
+};
+
 /**
- * The app shell. Citizens and visitors get a light sidebar; staff pages get the dark navy one
- * with only the places their role can open. On small screens it collapses to a top bar.
+ * The app shell. Each portal looks and navigates on its own: citizens get the light sidebar,
+ * officers and supervisors the dark navy one with only their own pages. Staff sign-in pages
+ * have no sidebar at all. On small screens the sidebar collapses to a top bar.
  */
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const { user, ready, logout } = useAuth();
-  const staffArea = path.startsWith("/officer") || path.startsWith("/supervisor");
-  const isStaff = !!user && ["officer", "supervisor", "admin", "agent"].includes(user.role);
-  const isLead = !!user && ["supervisor", "admin"].includes(user.role);
+  const { user, citizen, ready, logout } = useAuth();
+  const area = areaOf(path);
+  const staffArea = area === "officer" || area === "supervisor";
+  const signedIn = staffArea ? !!user : !!citizen;
+  const name = staffArea ? user?.display_name : citizen?.name;
+  const roleLine = staffArea ? user?.role : "citizen";
 
-  const publicItems: Item[] = [
+  const homeItems: Item[] = [
     { href: "/", label: "Home", icon: <Home />, match: (p) => p === "/" },
-    { href: "/citizen", label: "File a complaint", icon: <List />, match: (p) => p.startsWith("/citizen") },
-    { href: "/track", label: "Track complaint", icon: <Search />, match: (p) => p.startsWith("/track") },
+    { href: "/citizen", label: "Citizen portal", icon: <List />, match: () => false },
+    { href: "/officer/login", label: "Officer portal", icon: <Grid />, match: () => false },
+    { href: "/supervisor/login", label: "Supervisor portal", icon: <Shield />, match: () => false },
   ];
-  const staffItems: Item[] = [];
-  if (isStaff) staffItems.push({ href: "/officer", label: "Complaints queue", icon: <List />, match: (p) => p.startsWith("/officer") });
-  if (isLead) staffItems.push({ href: "/supervisor", label: "District dashboard", icon: <Grid />, match: (p) => p.startsWith("/supervisor") });
-  const items = staffArea ? [...staffItems, { href: "/citizen", label: "Citizen portal", icon: <Help />, match: () => false }] : publicItems;
+  const itemsByArea: Record<Area, Item[]> = {
+    home: homeItems,
+    citizen: [
+      { href: "/citizen", label: "File a complaint", icon: <List />, match: (p) => p.startsWith("/citizen") },
+      { href: "/track", label: "Track complaint", icon: <Search />, match: (p) => p.startsWith("/track") },
+      { href: "/", label: "All portals", icon: <Help />, match: () => false },
+    ],
+    officer: [
+      { href: "/officer", label: "Complaints queue", icon: <List />, match: (p) => p === "/officer" },
+      { href: "/", label: "LokSetu home", icon: <Home />, match: () => false },
+    ],
+    supervisor: [
+      { href: "/supervisor", label: "District dashboard", icon: <Grid />, match: (p) => p === "/supervisor" },
+      { href: "/supervisor/cases", label: "All cases", icon: <List />, match: (p) => p.startsWith("/supervisor/cases") },
+      { href: "/", label: "LokSetu home", icon: <Home />, match: () => false },
+    ],
+  };
+  const items = itemsByArea[area];
+  const isLogin = staffArea && (path.endsWith("/login") || path.endsWith("/login/"));
 
   const dark = staffArea;
   const cls = (active: boolean) =>
@@ -41,7 +82,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           : "text-ink/75 hover:bg-brand-50/70 hover:text-ink"
     }`;
 
-  const initial = (user?.display_name ?? "?").trim().charAt(0).toUpperCase();
+  const initial = (name ?? "?").trim().charAt(0).toUpperCase();
 
   const brand = (
     <Link href="/" className="flex items-center gap-3">
@@ -49,11 +90,21 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <span className="leading-tight">
         <span className={`display block text-[22px] ${dark ? "text-white" : "text-ink"}`}>LokSetu</span>
         <span className={`block text-[11px] font-medium ${dark ? "text-white/60" : "text-muted"}`}>
-          {dark ? (user?.role === "officer" ? "Officer portal" : "Control room") : "Every voice heard. Every grievance addressed."}
+          {PORTAL_LABEL[area]}
         </span>
       </span>
     </Link>
   );
+
+  // Staff sign-in: a plain centred page, no sidebar, so each portal's door looks like its own.
+  if (isLogin) {
+    return (
+      <div className="min-h-screen">
+        <header className="flex items-center justify-between px-6 py-5 sm:px-10">{brand}</header>
+        <main>{children}</main>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
@@ -102,17 +153,22 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <p className="mt-1 text-brand-700/80">AI never closes or rejects a sensitive case.</p>
             </div>
           )}
-          {ready && user ? (
+          {ready && signedIn ? (
             <div className={`flex items-center gap-3 rounded-2xl px-3 py-3 ${dark ? "bg-navy-2" : "bg-white shadow-card"}`}>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-600 text-[15px] font-bold text-white">{initial}</span>
+              {citizen?.picture && !staffArea ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={citizen.picture} alt="" referrerPolicy="no-referrer" className="h-10 w-10 shrink-0 rounded-full" />
+              ) : (
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-600 text-[15px] font-bold text-white">{initial}</span>
+              )}
               <span className="min-w-0 flex-1 leading-tight">
-                <span className={`block truncate text-[13px] font-semibold ${dark ? "text-white" : "text-ink"}`}>{user.display_name}</span>
-                <span className={`block text-[11px] capitalize ${dark ? "text-white/60" : "text-muted"}`}>{user.role}</span>
+                <span className={`block truncate text-[13px] font-semibold ${dark ? "text-white" : "text-ink"}`}>{name}</span>
+                <span className={`block text-[11px] capitalize ${dark ? "text-white/60" : "text-muted"}`}>{roleLine}</span>
               </span>
               <button
                 onClick={() => {
                   logout();
-                  router.replace("/");
+                  router.replace(SIGN_OUT_TO[area]);
                 }}
                 aria-label="Sign out"
                 title="Sign out"
@@ -122,9 +178,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
           ) : (
-            ready && (
-              <Link href="/login" className={`${cls(path.startsWith("/login"))} border ${dark ? "border-white/15" : "border-line-strong"}`}>
-                <Info /> Staff sign in
+            ready &&
+            area === "citizen" && (
+              <Link href="/citizen" className={`${cls(false)} border border-line-strong`}>
+                <Info /> Sign in with Google
               </Link>
             )
           )}

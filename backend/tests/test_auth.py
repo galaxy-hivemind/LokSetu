@@ -16,10 +16,23 @@ from tests.test_agent_flow import HARASSMENT, POTHOLE, intake, submit
 DEMO = "test-demo-password"
 
 
+class _SignedInCitizen:
+    """The anonymous client, but carrying a citizen's Google-session token."""
+
+    def __init__(self, client, token):
+        self._c, self._h = client, {"Authorization": f"Bearer {token}"}
+
+    def post(self, url, **kw):
+        return self._c.post(url, headers={**self._h, **kw.pop("headers", {})}, **kw)
+
+
 def file_as_citizen(anon, text, **extra):
-    """A complaint filed the way a citizen does: anonymous, through the agent."""
-    draft = intake(anon, text)["draft"]
-    r = submit(anon, text, draft, **extra)
+    """A complaint filed the way a citizen does: signed in, through the agent."""
+    from tests.conftest import citizen_token
+
+    citizen = _SignedInCitizen(anon, citizen_token())
+    draft = intake(citizen, text)["draft"]
+    r = submit(citizen, text, draft, **extra)
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -109,8 +122,9 @@ def test_public_endpoints_stay_public(anon):
     assert anon.get("/health").status_code == 200
     assert anon.get("/categories").status_code == 200
     assert anon.get("/departments").status_code == 200
+    # The citizen assistant needs a Google sign-in; the reference data stays public.
     r = anon.post("/agent/intake", json={"messages": [{"role": "user", "text": POTHOLE}]})
-    assert r.status_code == 200
+    assert r.status_code == 401
 
 
 def test_bad_tokens_are_rejected(anon):
@@ -433,11 +447,14 @@ def test_changing_your_own_password(client):
 # ---------------------------------------------------------------- abuse limits
 
 
-def test_public_endpoints_are_rate_limited(anon, monkeypatch):
+def test_public_endpoints_are_rate_limited(anon, client, monkeypatch):
     monkeypatch.setattr(get_settings(), "public_rate_limit_per_minute", 3)
+    hdr = {"Authorization": f"Bearer {client.tokens['citizen']}"}
     codes = [
         anon.post(
-            "/agent/intake", json={"messages": [{"role": "user", "text": POTHOLE}]}
+            "/agent/intake",
+            json={"messages": [{"role": "user", "text": POTHOLE}]},
+            headers=hdr,
         ).status_code
         for _ in range(5)
     ]

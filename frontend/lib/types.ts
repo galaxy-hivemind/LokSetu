@@ -12,6 +12,22 @@ export interface User {
   can_view_identity: boolean;
   active: boolean;
 }
+export interface Citizen {
+  id: number;
+  email: string;
+  name: string;
+  picture: string | null;
+}
+export interface MyComplaint {
+  ref_no: string;
+  access_code: string;
+  description: string;
+  category: string | null;
+  status: string;
+  taluka: string;
+  created_at: string;
+  sla_due_at: string;
+}
 export type Lang = "en" | "hi" | "mr";
 export type Urgency = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 

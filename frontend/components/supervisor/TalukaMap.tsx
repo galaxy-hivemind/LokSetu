@@ -237,7 +237,7 @@ export function TalukaMap({ rows }: { rows: GeoRow[] }) {
                 {cases?.taluka === sel.taluka &&
                   cases.rows.slice(0, 6).map((g) => (
                     <li key={g.ref_no} className="grid grid-cols-[8.5rem_1fr] gap-x-4 border-b border-line py-3">
-                      <Link href={`/officer?q=${g.ref_no}`} className="u-link mono self-start pb-0.5 text-brand-600">
+                      <Link href={`/supervisor/cases?q=${g.ref_no}`} className="u-link mono self-start pb-0.5 text-brand-600">
                         {g.ref_no}
                       </Link>
                       <div className="min-w-0">

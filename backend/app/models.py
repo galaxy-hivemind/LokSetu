@@ -87,6 +87,20 @@ class User(Base):
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class CitizenAccount(Base):
+    """A citizen who signed in with Google. Staff accounts live in `users`; the two never mix."""
+
+    __tablename__ = "citizen_accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    google_sub: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(254))
+    name: Mapped[str] = mapped_column(String(200), default="")
+    picture: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 # ---------------------------------------------------------------- reference data
 
 
@@ -191,6 +205,10 @@ class Grievance(Base):
     access_code: Mapped[str | None] = mapped_column(String(12), nullable=True)
 
     # Citizen-provided content
+    # Set when the complaint was filed by a signed-in citizen (their "My complaints" list).
+    citizen_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("citizen_accounts.id"), nullable=True, index=True
+    )
     citizen_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     citizen_contact: Mapped[str | None] = mapped_column(String(200), nullable=True)
     language: Mapped[str] = mapped_column(String(8), default="en")

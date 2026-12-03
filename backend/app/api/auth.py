@@ -4,11 +4,21 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import auth
+from app import auth, google_auth
 from app.auth import CurrentUser
 from app.db import get_db
-from app.models import Department, User
-from app.schemas import LoginIn, PasswordChange, TokenOut, UserCreate, UserOut, UserUpdate
+from app.models import CitizenAccount, Department, User, as_utc, utcnow
+from app.schemas import (
+    CitizenOut,
+    CitizenTokenOut,
+    GoogleLoginIn,
+    LoginIn,
+    PasswordChange,
+    TokenOut,
+    UserCreate,
+    UserOut,
+    UserUpdate,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -19,7 +29,7 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     keys = [f"user:{body.username.strip().lower()}", f"ip:{ip}"]
     for k in keys:
         auth.check_login_allowed(k)
-    user = auth.authenticate(db, body.username, body.password)
+    user = auth.authenticate(db, body.username, body.password, body.portal)
     if user is None:
         for k in keys:
             auth.record_login_failure(k)
@@ -29,6 +39,40 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
         auth.clear_login_failures(k)
     token, ttl = auth.create_token(user)
     return TokenOut(access_token=token, expires_in=ttl, user=UserOut.model_validate(user))
+
+
+@router.post(
+    "/google",
+    response_model=CitizenTokenOut,
+    summary="Citizen sign-in: exchange a Google ID token for a LokSetu session",
+)
+def google_login(body: GoogleLoginIn, request: Request, db: Session = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    auth.check_login_allowed(f"google:{ip}")
+    try:
+        claims = google_auth.verify_id_token(body.credential)
+    except HTTPException as exc:
+        if exc.status_code == 401:
+            auth.record_login_failure(f"google:{ip}")
+        raise
+    account = db.scalar(select(CitizenAccount).where(CitizenAccount.google_sub == claims["sub"]))
+    if account is None:
+        account = CitizenAccount(google_sub=claims["sub"], email=claims["email"].lower())
+        db.add(account)
+    account.email = claims["email"].lower()
+    account.name = (claims.get("name") or claims["email"].split("@")[0])[:200]
+    account.picture = (claims.get("picture") or "")[:500] or None
+    account.last_login = as_utc(utcnow())
+    db.commit()
+    token, ttl = auth.create_citizen_token(account)
+    return CitizenTokenOut(
+        access_token=token, expires_in=ttl, citizen=CitizenOut.model_validate(account)
+    )
+
+
+@router.get("/citizen/me", response_model=CitizenOut, summary="The signed-in citizen")
+def citizen_me(account: CitizenAccount = Depends(auth.citizen_account)):
+    return account
 
 
 @router.get("/me", response_model=UserOut, summary="The signed-in user")

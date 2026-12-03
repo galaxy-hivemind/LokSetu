@@ -5,6 +5,7 @@ export const SPEECH_LANG: Record<Lang, string> = { en: "en-IN", hi: "hi-IN", mr:
 
 interface Strings {
   newComplaint: string;
+  myComplaints: string;
   headline: string;
   tapToSpeak: string;
   orExample: string;
@@ -73,6 +74,7 @@ interface Strings {
 export const T: Record<Lang, Strings> = {
   en: {
     newComplaint: "New complaint",
+    myComplaints: "My complaints",
     headline: "Tell us what is wrong.",
     tapToSpeak: "Tap the microphone and speak, or type below.",
     orExample: "Or begin with an example",
@@ -149,6 +151,7 @@ export const T: Record<Lang, Strings> = {
   },
   hi: {
     newComplaint: "नई शिकायत",
+    myComplaints: "मेरी शिकायतें",
     headline: "बताइए, क्या समस्या है।",
     tapToSpeak: "माइक दबाकर बोलिए, या नीचे लिखिए।",
     orExample: "या किसी उदाहरण से शुरू करें",
@@ -225,6 +228,7 @@ export const T: Record<Lang, Strings> = {
   },
   mr: {
     newComplaint: "नवीन तक्रार",
+    myComplaints: "माझ्या तक्रारी",
     headline: "सांगा, काय समस्या आहे.",
     tapToSpeak: "मायक्रोफोन दाबून बोला, किंवा खाली लिहा.",
     orExample: "किंवा एखाद्या उदाहरणाने सुरू करा",

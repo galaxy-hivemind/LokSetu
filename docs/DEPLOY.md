@@ -72,3 +72,24 @@ It needs `GEMINI_API_KEY` in your `.env`. The accounts are `admin`, `supervisor`
 - The first request after a quiet period is slower (cold start, a few seconds).
 - Uploaded photos are stored in Neon and a request body on Vercel is limited to about 4.5 MB. The web app shrinks photos before sending, so this is not normally hit.
 - `app.demo reset` refuses to run in production, so keep a separate Neon branch for rehearsals.
+
+## Portals and sign-in
+
+LokSetu has three separate portals, each with its own sign-in and its own session:
+
+| Portal | URL | Sign-in |
+|---|---|---|
+| Citizen | `/citizen` | Google |
+| Officer | `/officer` (sign-in at `/officer/login`) | username and password |
+| Supervisor / admin | `/supervisor` (sign-in at `/supervisor/login`) | username and password |
+
+A password that is right for the wrong portal is refused, and a citizen's token never opens a staff route.
+
+### Setting up Google sign-in for citizens
+
+1. In Google Cloud Console, open **APIs & Services > OAuth consent screen** and set it up (External; add test users while in testing mode).
+2. **Credentials > Create credentials > OAuth client ID > Web application**. Under **Authorised JavaScript origins** add your web URL (for example `https://loksetu-lime.vercel.app`) and `http://localhost:3001` for local work. No redirect URI is needed.
+3. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`). It is public.
+4. Set it on both Vercel projects, then redeploy both:
+   - API project: `GOOGLE_CLIENT_ID`
+   - Web project: `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (read at build time, so the web project must be rebuilt)

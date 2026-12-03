@@ -322,6 +322,26 @@ class CaseFile(BaseModel):
 class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=200)
+    # Which portal is being signed in to. Each portal accepts only its own roles.
+    portal: Literal["officer", "supervisor"] | None = None
+
+
+class GoogleLoginIn(BaseModel):
+    credential: str = Field(min_length=20, max_length=4000)  # the Google ID token (JWT)
+
+
+class CitizenOut(ORM):
+    id: int
+    email: str
+    name: str
+    picture: str | None = None
+
+
+class CitizenTokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    citizen: CitizenOut
 
 
 class UserOut(ORM):

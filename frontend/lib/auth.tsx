@@ -1,67 +1,113 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { api, session, UNAUTHORIZED_EVENT } from "./api";
-import type { Role, User } from "./types";
+import { api, portalOf, session, UNAUTHORIZED_EVENT, type Portal } from "./api";
+import type { Citizen, Role, User } from "./types";
 
-interface TokenOut {
+interface StaffToken {
   access_token: string;
   user: User;
 }
+interface CitizenToken {
+  access_token: string;
+  citizen: Citizen;
+}
 
 interface AuthState {
+  /** The portal this page belongs to: citizen, officer or supervisor. */
+  portal: Portal;
+  /** The signed-in staff member (officer and supervisor portals), or null. */
   user: User | null;
+  /** The signed-in citizen (citizen portal), or null. */
+  citizen: Citizen | null;
   /** False until the stored session has been checked with the server. */
   ready: boolean;
+  /** Officer / supervisor sign-in: username and password, for the portal you are on. */
   login: (username: string, password: string) => Promise<User>;
+  /** Citizen sign-in with the ID token Google gave the browser. */
+  loginWithGoogle: (credential: string) => Promise<Citizen>;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const path = usePathname();
+  const portal = portalOf(path);
   const [user, setUser] = useState<User | null>(null);
-  const [ready, setReady] = useState(false);
+  const [citizen, setCitizen] = useState<Citizen | null>(null);
+  // The portal whose stored session has been checked; `ready` is false while we cross into another.
+  const [checked, setChecked] = useState<Portal | null>(null);
+  const ready = checked === portal;
 
+  // Each portal has its own session: re-check it whenever the person crosses into another portal.
   useEffect(() => {
     let alive = true;
-    const done = (u: User | null) => {
-      if (alive) {
-        setUser(u);
-        setReady(true);
-      }
+    const done = (u: User | null, c: Citizen | null) => {
+      if (!alive) return;
+      setUser(u);
+      setCitizen(c);
+      setChecked(portal);
     };
     if (!session.token) {
-      done(null);
+      done(null, null);
+    } else if (portal === "citizen") {
+      api<Citizen>("/auth/citizen/me")
+        .then((c) => done(null, c))
+        .catch(() => {
+          session.clear("citizen");
+          done(null, null);
+        });
     } else {
       api<User>("/auth/me")
-        .then(done)
+        .then((u) => done(u, null))
         .catch(() => {
-          session.clear();
-          done(null);
+          session.clear(portal);
+          done(null, null);
         });
     }
-    const onExpired = () => setUser(null);
+    const onExpired = () => {
+      setUser(null);
+      setCitizen(null);
+    };
     window.addEventListener(UNAUTHORIZED_EVENT, onExpired);
     return () => {
       alive = false;
       window.removeEventListener(UNAUTHORIZED_EVENT, onExpired);
     };
-  }, []);
+  }, [portal]);
 
-  const login = useCallback(async (username: string, password: string) => {
-    const out = await api<TokenOut>("/auth/login", { method: "POST", body: { username, password } });
-    session.set(out.access_token);
-    setUser(out.user);
-    return out.user;
+  const login = useCallback(
+    async (username: string, password: string) => {
+      const out = await api<StaffToken>("/auth/login", {
+        method: "POST",
+        body: { username, password, portal: portal === "citizen" ? undefined : portal },
+      });
+      session.set(out.access_token, portal);
+      setUser(out.user);
+      return out.user;
+    },
+    [portal],
+  );
+
+  const loginWithGoogle = useCallback(async (credential: string) => {
+    const out = await api<CitizenToken>("/auth/google", { method: "POST", body: { credential } });
+    session.set(out.access_token, "citizen");
+    setCitizen(out.citizen);
+    return out.citizen;
   }, []);
 
   const logout = useCallback(() => {
-    session.clear();
+    session.clear(portal);
     setUser(null);
-  }, []);
+    setCitizen(null);
+  }, [portal]);
 
-  const value = useMemo(() => ({ user, ready, login, logout }), [user, ready, login, logout]);
+  const value = useMemo(
+    () => ({ portal, user, citizen, ready, login, loginWithGoogle, logout }),
+    [portal, user, citizen, ready, login, loginWithGoogle, logout],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

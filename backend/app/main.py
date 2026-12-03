@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 
 from app.api import agent, grievances, insights, ops, photos, reference
 from app.api import auth as auth_api
+from app.api import citizen as citizen_api
 from app.config import get_settings
 from app.db import SessionLocal, engine, init_db
 from app.models import Category, HistoryCase
@@ -87,6 +88,7 @@ app.add_middleware(
 )
 app.include_router(auth_api.router)
 app.include_router(agent.router)
+app.include_router(citizen_api.router)
 app.include_router(reference.router)
 app.include_router(grievances.router)
 app.include_router(photos.router)

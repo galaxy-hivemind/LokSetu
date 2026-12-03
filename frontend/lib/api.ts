@@ -15,18 +15,37 @@ interface Options {
   form?: FormData;
 }
 
-const TOKEN_KEY = "loksetu.token";
+export type Portal = "citizen" | "officer" | "supervisor";
 export const UNAUTHORIZED_EVENT = "loksetu:unauthorized";
 
+/** Which portal a page belongs to. Everything outside /officer and /supervisor is the citizens' side. */
+export function portalOf(path: string): Portal {
+  if (path === "/officer" || path.startsWith("/officer/")) return "officer";
+  if (path === "/supervisor" || path.startsWith("/supervisor/")) return "supervisor";
+  return "citizen";
+}
+
+const key = (p: Portal) => `loksetu.${p}.token`;
+
+/**
+ * One sign-in per portal, kept apart: signing in as an officer does not sign you in as a
+ * supervisor or a citizen in the same browser tab, and signing out of one leaves the others alone.
+ * The portal is read from the page you are on.
+ */
+const currentPortal = (): Portal => (typeof window === "undefined" ? "citizen" : portalOf(window.location.pathname));
+
 export const session = {
+  get portal(): Portal {
+    return currentPortal();
+  },
   get token(): string | null {
-    return typeof window === "undefined" ? null : window.sessionStorage.getItem(TOKEN_KEY);
+    return typeof window === "undefined" ? null : window.sessionStorage.getItem(key(currentPortal()));
   },
-  set(token: string) {
-    window.sessionStorage.setItem(TOKEN_KEY, token);
+  set(token: string, portal: Portal = currentPortal()) {
+    window.sessionStorage.setItem(key(portal), token);
   },
-  clear() {
-    window.sessionStorage.removeItem(TOKEN_KEY);
+  clear(portal: Portal = currentPortal()) {
+    window.sessionStorage.removeItem(key(portal));
   },
 };
 

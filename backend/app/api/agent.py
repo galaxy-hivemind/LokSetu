@@ -7,10 +7,16 @@ from sqlalchemy.orm import Session
 from app import actions, speech
 from app.agents.graph import run_intake, run_submit
 from app.agents.schemas import ChatMessage, IntakeIn, IntakeOut, SubmitIn, SubmitOut, VoiceOut
-from app.auth import public_rate_limit
+from app.auth import citizen_account, public_rate_limit
 from app.db import get_db
+from app.models import CitizenAccount, Grievance
 
-router = APIRouter(prefix="/agent", tags=["agent"], dependencies=[Depends(public_rate_limit)])
+# The citizen assistant is for signed-in citizens (Google); the per-IP limit still applies.
+router = APIRouter(
+    prefix="/agent",
+    tags=["agent"],
+    dependencies=[Depends(public_rate_limit), Depends(citizen_account)],
+)
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 
@@ -66,9 +72,18 @@ async def voice(
     status_code=201,
     summary="After the citizen confirms the draft: classify, apply the policy gate, route, notify",
 )
-def submit(body: SubmitIn, db: Session = Depends(get_db)):
+def submit(
+    body: SubmitIn,
+    db: Session = Depends(get_db),
+    account: CitizenAccount = Depends(citizen_account),
+):
     try:
-        return run_submit(db, body)
+        out = run_submit(db, body)
+        g = db.get(Grievance, out.grievance.id)
+        if g is not None:
+            g.citizen_account_id = account.id
+            db.commit()
+        return out
     except actions.NotFound as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:

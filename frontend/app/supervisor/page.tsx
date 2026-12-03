@@ -284,7 +284,7 @@ function SupervisorDashboard() {
             <p className="mt-1 text-[13px] text-muted">{repeated ? repeated.message : "No repeated issue is flagged right now."}</p>
           </div>
         </div>
-        <Link href="/officer" className="card rise slow flex items-start gap-4 !bg-moss-bg/60 p-5 hover:-translate-y-0.5" style={delay(1060)}>
+        <Link href="/supervisor/cases" className="card rise slow flex items-start gap-4 !bg-moss-bg/60 p-5 hover:-translate-y-0.5" style={delay(1060)}>
           <Tile tone="ok"><Users /></Tile>
           <div>
             <p className="text-[15px] font-bold">Deadline risk</p>

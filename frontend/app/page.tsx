@@ -13,9 +13,9 @@ const STEPS = [
 ];
 
 const PATHS = [
-  { href: "/citizen", icon: <List />, tone: "brand" as const, title: "File or follow a complaint", body: "Speak or type. See every step and who did it." },
-  { href: "/officer", icon: <Grid />, tone: "info" as const, title: "Handle a department's queue", body: "Ordered by what matters, with the AI's reasoning laid open." },
-  { href: "/supervisor", icon: <Layers />, tone: "ok" as const, title: "Oversee the district", body: "Warnings before a deadline is missed. Bottlenecks at a glance." },
+  { href: "/citizen", icon: <List />, tone: "brand" as const, title: "Citizen portal", body: "Sign in with Google. Speak or type a complaint, then see every step and who did it." },
+  { href: "/officer/login", icon: <Grid />, tone: "info" as const, title: "Officer portal", body: "Your department's queue, ordered by what matters, with the AI's reasoning laid open." },
+  { href: "/supervisor/login", icon: <Layers />, tone: "ok" as const, title: "Supervisor portal", body: "Warnings before a deadline is missed. Bottlenecks at a glance." },
 ];
 
 const PRINCIPLES = [
@@ -81,7 +81,7 @@ export default function Home() {
               href="/citizen"
               className="slow inline-flex items-center gap-2 rounded-full bg-brand-600 px-7 py-3.5 text-[15px] font-semibold text-white shadow-[0_14px_28px_-12px_rgba(36,71,201,0.85)] hover:bg-brand-700"
             >
-              File a complaint <Arrow size={16} />
+              Sign in to file a complaint <Arrow size={16} />
             </Link>
             <Link href="/track" className="slow rounded-full px-5 py-3.5 text-[15px] font-semibold text-brand-600 hover:bg-brand-50">
               Track a complaint
@@ -109,7 +109,7 @@ export default function Home() {
       </section>
 
       <section className="mt-12">
-        <h2 className="display rise text-[24px]" style={delay(500)}>Who is it for</h2>
+        <h2 className="display rise text-[24px]" style={delay(500)}>Choose your portal</h2>
         <ul className="mt-5 grid gap-5 md:grid-cols-3">
           {PATHS.map((p, i) => (
             <li key={p.href} className="rise" style={delay(560 + i * 120)}>

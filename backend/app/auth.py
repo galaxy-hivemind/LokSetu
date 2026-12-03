@@ -7,7 +7,8 @@ Roles
   admin       everything a supervisor can, plus user management.
   agent       service account for the AI agent calling the HTTP API. May act as AI_SYSTEM.
 
-Citizens do not sign in: they file anonymously and receive an access code for their complaint.
+Citizens sign in with Google (a separate account table and token role, "citizen", that never
+opens a staff route). Each complaint also has an access code so it can be followed from a link.
 
 Human requests never choose their own actor. The audit entry is derived from the signed-in user,
 so an officer cannot record an action as the AI (or as another officer).
@@ -31,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.models import Actor, Grievance, Role, User, as_utc, utcnow
+from app.models import Actor, CitizenAccount, Grievance, Role, User, as_utc, utcnow
 from app.schemas import ActorContext
 
 log = logging.getLogger(__name__)
@@ -99,6 +100,25 @@ def create_token(user: User) -> tuple[str, int]:
     exp = now + timedelta(hours=hours)
     token = jwt.encode(
         {"sub": str(user.id), "role": user.role, "iat": now, "exp": exp},
+        jwt_secret(),
+        algorithm=ALGORITHM,
+    )
+    return token, hours * 3600
+
+
+CITIZEN_ROLE = "citizen"
+
+
+def create_citizen_token(account: CitizenAccount) -> tuple[str, int]:
+    hours = get_settings().jwt_hours
+    now = utcnow()
+    token = jwt.encode(
+        {
+            "sub": f"c{account.id}",
+            "role": CITIZEN_ROLE,
+            "iat": now,
+            "exp": now + timedelta(hours=hours),
+        },
         jwt_secret(),
         algorithm=ALGORITHM,
     )
@@ -194,6 +214,8 @@ def optional_user(
         return None
     try:
         claims = jwt.decode(creds.credentials, jwt_secret(), algorithms=[ALGORITHM])
+        if claims.get("role") == CITIZEN_ROLE:
+            return None  # a citizen's token is never a staff identity
         user = db.get(User, int(claims["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError):
         raise _unauthorised("Your session is not valid. Please sign in again.") from None
@@ -214,6 +236,27 @@ def current_user(user: CurrentUser | None = Depends(optional_user)) -> CurrentUs
     if user is None:
         raise _unauthorised()
     return user
+
+
+def citizen_account(
+    creds: HTTPAuthorizationCredentials | None = Depends(_bearer), db: Session = Depends(get_db)
+) -> CitizenAccount:
+    """The signed-in citizen. Staff tokens are refused: the portals are separate."""
+    if creds is None:
+        raise _unauthorised("Sign in with Google to continue")
+    try:
+        claims = jwt.decode(creds.credentials, jwt_secret(), algorithms=[ALGORITHM])
+        role = claims.get("role")
+        account = (
+            db.get(CitizenAccount, int(str(claims["sub"])[1:])) if role == CITIZEN_ROLE else None
+        )
+    except (jwt.PyJWTError, KeyError, ValueError):
+        raise _unauthorised("Your session is not valid. Please sign in again.") from None
+    if role != CITIZEN_ROLE:
+        raise HTTPException(403, "This is the citizens' portal. Staff use their own portal.")
+    if account is None:
+        raise _unauthorised("Your session is not valid. Please sign in again.")
+    return account
 
 
 def require(*roles: Role):
@@ -293,10 +336,21 @@ def find_user(db: Session, username: str) -> User | None:
     return db.scalar(select(User).where(User.username == username.strip().lower()))
 
 
-def authenticate(db: Session, username: str, password: str) -> User | None:
+PORTAL_ROLES = {
+    "officer": {str(Role.OFFICER)},
+    "supervisor": {str(Role.SUPERVISOR), str(Role.ADMIN)},
+}
+
+
+def authenticate(
+    db: Session, username: str, password: str, portal: str | None = None
+) -> User | None:
     user = find_user(db, username)
     ok = verify_password(password, user.password_hash if user else _DUMMY_HASH)
     if not (user and ok and user.active):
+        return None
+    # A correct password for the wrong portal is refused with the same message as a wrong one.
+    if portal is not None and user.role not in PORTAL_ROLES[portal]:
         return None
     user.last_login = as_utc(utcnow())
     db.commit()

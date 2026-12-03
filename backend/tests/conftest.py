@@ -72,7 +72,9 @@ class RoleClient(TestClient):
                 and isinstance(body.get("ctx"), dict)
                 and body["ctx"].get("actor") in ("AI_SYSTEM", "SYSTEM_SCHEDULER")
             )
-            if ai:
+            if path.startswith(("/agent", "/citizen")):
+                who = "citizen"
+            elif ai:
                 who = "agent"
             elif legacy in ("supervisor", "admin"):
                 who = legacy
@@ -91,6 +93,23 @@ class RoleClient(TestClient):
             elif isinstance(kw.get("json"), dict) and "code" not in kw["json"]:
                 kw["json"] = {**kw["json"], "code": code}
         return super().request(method, url, headers=headers, **kw)
+
+
+def citizen_token(sub: str = "test-citizen", email: str = "citizen@example.com") -> str:
+    """A signed-in citizen (the Google check is bypassed: the account is created directly)."""
+    from sqlalchemy import select
+
+    from app import auth
+    from app.db import SessionLocal
+    from app.models import CitizenAccount
+
+    with SessionLocal() as db:
+        acct = db.scalar(select(CitizenAccount).where(CitizenAccount.google_sub == sub))
+        if acct is None:
+            acct = CitizenAccount(google_sub=sub, email=email, name="Test Citizen")
+            db.add(acct)
+            db.commit()
+        return auth.create_citizen_token(acct)[0]
 
 
 def _token_for(username: str) -> str:
@@ -125,6 +144,7 @@ def client():
             "supervisor": _token_for("supervisor"),
             "admin": _token_for("admin"),
             "agent": _token_for("ai-agent"),
+            "citizen": citizen_token(),
         }
         yield c
 
