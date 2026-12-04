@@ -30,11 +30,21 @@ A villager on any basic phone calls one number. A voice assistant speaks Marathi
 | Guessing someone's complaint | Status needs the complaint number AND its code, three tries per call, with a per-caller lockout. |
 | The caller's number | Stored only as the complaint contact. Call sessions keep a keyed hash, never the number. |
 
+## Trying it without a phone number: the browser phone
+
+`/phone-demo` on the website is a keypad phone that calls this same line from the browser. It needs no number, no account and no cost. It is how to demo the phone experience, and how to test it, when no telephone provider is set up.
+
+- It is not a second implementation. `POST /telephony/sim/start` and `/telephony/sim/step` (`backend/app/api/phone_sim.py`) run the very handlers a Twilio webhook reaches, so the menu, the Marathi/Hindi/English voice, intake, policy gate and sensitive-case rules are identical.
+- It replaces only the provider: the page plays the prompts, shows the keypad (keys on a computer keyboard work too) and records the microphone, ending on `#`, the Done button, a few seconds of silence, or 29 seconds. 29 because Sarvam speech-to-text takes at most 30 seconds per request.
+- Safeguards: a per-IP rate limit, a server-made call id that must start with `SIM` (so it can never drive a real provider call), a fixed list of steps, audio capped at 5 MB, and a pseudonymous caller id that is never stored as a contact.
+- Complaints filed this way are real cases in the same queue, marked as filed by phone.
+- A real number only has to point at `/telephony/voice`; nothing in the page changes.
+
 ## Setting it up (Twilio)
 
 You need a phone number and about ten minutes. This is the one step that needs your own account and payment, so it is yours to do.
 
-1. Create a Twilio account and buy a **voice-capable number**. Indian numbers need a regulatory bundle (business identity documents) and take days to approve. For a demo, a US number works: you call it from any phone. On a trial account you can only call from numbers you have verified.
+1. Create a Twilio account and buy a **voice-capable number**. Indian numbers need a regulatory bundle (business identity documents) and take days to approve. For a demo, a US number works: you call it from any phone. On a trial account, anyone can call your number, but callers first hear a short trial-account message and must press a key; upgrading removes it.
 2. In the number's settings, under **Voice Configuration > A call comes in**, choose **Webhook**, method **HTTP POST**, and enter your API address plus `/telephony/voice`:
 
    ```

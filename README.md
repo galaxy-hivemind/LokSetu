@@ -284,4 +284,4 @@ All data is synthetic, provided by the HackFusion organisers for prototyping onl
 
 ## Phone line
 
-People without a smartphone can call a number and speak to a voice assistant in Marathi, Hindi or English to file, check or confirm a complaint. It uses the same agent and policy gate as the website. See [docs/PHONE.md](docs/PHONE.md) for the call flow, safeguards and setup.
+People without a smartphone can call a number and speak to a voice assistant in Marathi, Hindi or English to file, check or confirm a complaint. It uses the same agent and policy gate as the website. See [docs/PHONE.md](docs/PHONE.md) for the call flow, safeguards and setup. With no phone number, try the same line in the browser at `/phone-demo`.

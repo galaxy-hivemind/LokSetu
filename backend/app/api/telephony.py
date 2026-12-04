@@ -223,6 +223,14 @@ def _delete_recording(url: str) -> None:
         log.warning("Could not delete a recording at the provider")
 
 
+def _recording_audio(url: str) -> tuple[bytes, str, str]:
+    """The caller's audio: from the browser simulator, or fetched from the telephone provider."""
+    sim = T.SIM_AUDIO.get()
+    if sim is not None:
+        return sim
+    return _fetch_recording(url), "call.wav", "audio/wav"
+
+
 def _recorded(db: Session, p: dict[str, str]) -> Response:
     sess = _load(db, p)
     if sess is None:
@@ -240,8 +248,8 @@ def _recorded(db: Session, p: dict[str, str]) -> Response:
         db.commit()
         return _render(sess, T.P["no_speech"][lg])
     try:
-        audio = _fetch_recording(url)
-        text = speech.transcribe(audio, "call.wav", "audio/wav", lg).text
+        audio, filename, mime = _recording_audio(url)
+        text = speech.transcribe(audio, filename, mime, lg).text
         _delete_recording(url)
         if not text:
             db.commit()
@@ -308,7 +316,8 @@ def _confirm(db: Session, p: dict[str, str]) -> Response:
                 draft=Draft(**sess.draft),
                 original_text="\n".join(heard),
                 transcript="\n".join(sess.transcripts or []) or None,
-                citizen_contact=p.get("From") or None,
+                # The simulator's caller id is only a pseudonym for rate limiting, never a contact.
+                citizen_contact=None if p.get("From", "").startswith("sim-") else p.get("From"),
                 citizen_confirmed=True,
                 session_id=f"call-{sess.id}",
                 channel="phone",

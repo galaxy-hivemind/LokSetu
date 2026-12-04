@@ -14,6 +14,7 @@ import base64
 import hashlib
 import hmac
 import time
+from contextvars import ContextVar
 from urllib.parse import quote, urlparse
 from xml.sax.saxutils import escape
 
@@ -24,6 +25,13 @@ from app.config import get_settings
 
 SPEECH_URL_TTL = 3600
 CHUNK_CHARS = 240
+# Sarvam's speech-to-text accepts at most 30 seconds of audio per request.
+MAX_RECORD_SECONDS = 29
+
+# The browser phone simulator drives the same call handlers without a telephone provider. While it
+# does, links in the reply are relative to this API, and the caller's audio comes from the browser.
+SIM: ContextVar[bool] = ContextVar("loksetu_phone_sim", default=False)
+SIM_AUDIO: ContextVar[tuple[bytes, str, str] | None] = ContextVar("loksetu_sim_audio", default=None)
 
 
 class TelephonyOff(HTTPException):
@@ -37,6 +45,8 @@ def ready() -> bool:
 
 
 def base_url() -> str:
+    if SIM.get():
+        return ""
     s = get_settings()
     if not (s.twilio_auth_token and s.public_api_url):
         raise TelephonyOff()
@@ -134,7 +144,8 @@ def gather(action: str, inner: str, num_digits: int, timeout: int = 8) -> str:
 
 def record(action: str) -> str:
     return (
-        f'<Record action="{escape(url_for(action))}" method="POST" maxLength="60" timeout="5" '
+        f'<Record action="{escape(url_for(action))}" method="POST" '
+        f'maxLength="{MAX_RECORD_SECONDS}" timeout="5" '
         'finishOnKey="#" playBeep="true" trim="trim-silence"/>'
     )
 
