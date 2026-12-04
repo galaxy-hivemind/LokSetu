@@ -77,7 +77,8 @@ def create_grievance(db: Session, data: GrievanceCreate) -> Grievance:
     now = datetime.now(UTC)
     g = Grievance(
         ref_no=_next_ref_no(db),
-        access_code=new_access_code(),
+        access_code=new_access_code(numeric=data.channel == "phone"),
+        channel=data.channel,
         citizen_name=data.citizen_name,
         citizen_contact=data.citizen_contact,
         language=data.language,

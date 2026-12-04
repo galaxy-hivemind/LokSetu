@@ -88,6 +88,7 @@ class SubmitIn(BaseModel):
     citizen_name: str | None = None
     citizen_contact: str | None = None
     citizen_confirmed: bool
+    channel: Literal["web", "phone"] = "web"
 
 
 class PolicyOut(BaseModel):

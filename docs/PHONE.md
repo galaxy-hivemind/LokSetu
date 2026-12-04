@@ -1,0 +1,66 @@
+# Phone line: LokSetu for people without a smartphone
+
+A villager on any basic phone calls one number. A voice assistant speaks Marathi, Hindi or English, listens to the problem, reads back what it understood, files the complaint, and gives a complaint number and a secret code. No app, no internet, no literacy needed.
+
+## What the caller experiences
+
+1. **Language.** "Press 1 for Marathi, 2 for Hindi, 3 for English."
+2. **Menu.** Press 1 for a new complaint, 2 to check an earlier one.
+3. **New complaint.** After the beep, speak the problem and the village and taluka, then press `#`. If something is missing (usually the taluka) the assistant asks, and listens again.
+4. **Read-back.** "I understood: potholes, in Ardhapur. Press 1 to submit, 2 to say it again." Nothing is filed until the caller presses 1.
+5. **Receipt.** The complaint number and a six-digit secret code are spoken digit by digit, twice.
+6. **Checking later.** Press 2 at the menu, enter the six-digit complaint number and the six-digit code, and hear the status. If the department says it is solved, the caller presses 1 (solved) or 2 (not solved: the case is reopened and escalated).
+
+## How it fits the rest of LokSetu
+
+- The same intake agent, policy gate and routing as the website. A sensitive complaint is still held for a person (rule P1) and the caller is told an officer will look at it personally. The AI never rejects or closes a case.
+- Phone complaints appear in the officer queue like any other, marked "Filed by phone call". The caller's number is stored as the contact, protected by the same identity-hiding rules.
+- Phone codes are numeric (a keypad has no letters).
+- Everything is audited under `AI_SYSTEM` and traced in Langfuse as `intake-complaint` and `submit-grievance`, with a `call-<id>` session id.
+
+## Safeguards
+
+| Risk | What stops it |
+|---|---|
+| Someone fakes a call to the webhook | Every webhook must carry a valid `X-Twilio-Signature` (HMAC of the URL and fields with your auth token). Without the token set, the line is off. |
+| The audio endpoint used as a free voice service | Spoken-prompt URLs are signed and expire after an hour. |
+| Fetching a "recording" from an attacker's server | Recordings are fetched only from `https://api.twilio.com`. |
+| Voice data kept | Each recording is deleted at the provider as soon as it is transcribed. Only the text is kept. |
+| Cost abuse | At most 8 calls per caller per hour and 4 recordings per call (both configurable). |
+| Guessing someone's complaint | Status needs the complaint number AND its code, three tries per call, with a per-caller lockout. |
+| The caller's number | Stored only as the complaint contact. Call sessions keep a keyed hash, never the number. |
+
+## Setting it up (Twilio)
+
+You need a phone number and about ten minutes. This is the one step that needs your own account and payment, so it is yours to do.
+
+1. Create a Twilio account and buy a **voice-capable number**. Indian numbers need a regulatory bundle (business identity documents) and take days to approve. For a demo, a US number works: you call it from any phone. On a trial account you can only call from numbers you have verified.
+2. In the number's settings, under **Voice Configuration > A call comes in**, choose **Webhook**, method **HTTP POST**, and enter your API address plus `/telephony/voice`:
+
+   ```
+   https://loksetu-api.vercel.app/telephony/voice
+   ```
+
+3. On the API project set three variables, then redeploy:
+
+   | Variable | Value |
+   |---|---|
+   | `TWILIO_ACCOUNT_SID` | Account SID (starts `AC`), from the Twilio console |
+   | `TWILIO_AUTH_TOKEN` | Auth Token, from the same page. A secret: enter it only in your terminal or Vercel settings |
+   | `PUBLIC_API_URL` | The API address exactly as used in step 2, with no trailing slash |
+
+   `SARVAM_API_KEY` (already set) provides the voice and the speech recognition.
+4. Optional: set `NEXT_PUBLIC_HELPLINE_NUMBER` on the **web** project (for example `+1 555 010 0100`) and redeploy it. The home page and the citizen sign-in page then show the number.
+5. Call the number.
+
+If the URL in Twilio differs from `PUBLIC_API_URL` even by a slash, every call fails the signature check (403 in the Twilio debugger).
+
+### Using an Indian provider instead
+
+Exotel, Knowlarity, MyOperator and others give Indian numbers (including toll-free 1800 numbers) after KYC and DLT registration. They use their own call-flow formats, so only `app/telephony.py` and `app/api/telephony.py` would change; the agent, policy, database and tests stay as they are.
+
+## Known limits
+
+- Phone audio is 8 kHz, so recognition is a little less accurate than the browser microphone. The read-back and confirmation step exists for exactly this.
+- Twilio waits about 15 seconds for each webhook. Transcription plus the AI normally finishes in 4 to 8 seconds; if it ever does not, the caller hears a "please call again" message rather than silence.
+- The flow is covered by automated tests that replay correctly signed webhooks (`backend/tests/test_telephony.py`). It has not yet been run against a real phone number.

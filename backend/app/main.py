@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 
-from app.api import agent, grievances, insights, ops, photos, reference
+from app.api import agent, grievances, insights, ops, photos, reference, telephony
 from app.api import auth as auth_api
 from app.api import citizen as citizen_api
 from app.config import get_settings
@@ -89,6 +89,7 @@ app.add_middleware(
 app.include_router(auth_api.router)
 app.include_router(agent.router)
 app.include_router(citizen_api.router)
+app.include_router(telephony.router)
 app.include_router(reference.router)
 app.include_router(grievances.router)
 app.include_router(photos.router)

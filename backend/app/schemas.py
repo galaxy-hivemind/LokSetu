@@ -111,6 +111,7 @@ class GrievanceCreate(BaseModel):
     urgency: Priority = Priority.MEDIUM
     citizen_name: str | None = None
     citizen_contact: str | None = None
+    channel: Literal["web", "phone"] = "web"
     citizen_confirmed_draft: bool = Field(
         description="The citizen confirmed the structured draft. Required before a ticket exists."
     )
@@ -121,6 +122,7 @@ class GrievanceCreate(BaseModel):
 class GrievanceOut(ORM):
     id: int
     ref_no: str
+    channel: str | None = None
     language: str
     original_text: str
     transcript: str | None

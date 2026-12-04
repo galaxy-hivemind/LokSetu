@@ -342,6 +342,7 @@ def file_node(state: _State, config: RunnableConfig) -> dict:
             citizen_name=sub.get("citizen_name"),
             citizen_contact=sub.get("citizen_contact"),
             citizen_confirmed_draft=True,
+            channel=sub.get("channel", "web"),
             classification_confidence=conf,
             ctx=ctx,
         ),

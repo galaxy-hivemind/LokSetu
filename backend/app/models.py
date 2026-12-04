@@ -101,6 +101,31 @@ class CitizenAccount(Base):
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class CallSession(Base):
+    """One phone call to the helpline: where the caller is in the conversation.
+
+    Kept in the database, not memory, because each Twilio webhook may reach a different server.
+    The caller's number is never stored here, only a keyed hash (for the per-caller call limit).
+    """
+
+    __tablename__ = "call_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    call_sid: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    caller_hash: Mapped[str] = mapped_column(String(64), index=True)
+    language: Mapped[str] = mapped_column(String(8), default="en")
+    state: Mapped[str] = mapped_column(String(24), default="LANG")
+    tries: Mapped[int] = mapped_column(Integer, default=0)  # unanswered prompts in this step
+    turns: Mapped[int] = mapped_column(Integer, default=0)  # recordings processed
+    failures: Mapped[int] = mapped_column(Integer, default=0)  # wrong status lookups
+    messages: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    transcripts: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    draft: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    ref_digits: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    grievance_ref: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 # ---------------------------------------------------------------- reference data
 
 
@@ -209,6 +234,8 @@ class Grievance(Base):
     citizen_account_id: Mapped[int | None] = mapped_column(
         ForeignKey("citizen_accounts.id"), nullable=True, index=True
     )
+    # How it arrived: "web" (portal chat) or "phone" (the helpline). Null on older rows.
+    channel: Mapped[str | None] = mapped_column(String(16), nullable=True)
     citizen_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     citizen_contact: Mapped[str | None] = mapped_column(String(200), nullable=True)
     language: Mapped[str] = mapped_column(String(8), default="en")

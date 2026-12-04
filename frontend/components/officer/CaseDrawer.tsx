@@ -142,6 +142,7 @@ export function CaseDrawer({
               <Badge tone={priorityTone(g.priority)}>
                 {g.priority} · {g.priority_score ?? "n/a"}
               </Badge>
+              {g.channel === "phone" && <Badge tone="info">Filed by phone call</Badge>}
               {g.sensitive && <Badge tone="danger">Sensitive: the AI cannot close it</Badge>}
               {g.escalated && <Badge tone="warn">Escalated</Badge>}
             </div>

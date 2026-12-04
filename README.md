@@ -281,3 +281,7 @@ submit-grievance            agent      trace input = citizen's message, output =
 
 ## Data disclaimer
 All data is synthetic, provided by the HackFusion organisers for prototyping only. The contacts and webhook IDs are non-operational placeholders, and LokSetu never sends real notifications to them.
+
+## Phone line
+
+People without a smartphone can call a number and speak to a voice assistant in Marathi, Hindi or English to file, check or confirm a complaint. It uses the same agent and policy gate as the website. See [docs/PHONE.md](docs/PHONE.md) for the call flow, safeguards and setup.

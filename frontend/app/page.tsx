@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Helpline } from "@/components/home/Helpline";
 import { TrackCard } from "@/components/home/TrackCard";
 import { Arrow, Check, Clock, Eye, Grid, Layers, List, Shield, Sparkle, Users } from "@/components/icons";
 import { Tile } from "@/components/ui";
@@ -90,6 +91,8 @@ export default function Home() {
         </div>
         <TrackCard />
       </section>
+
+      <Helpline />
 
       <section className="card rise mt-10 p-6 sm:p-8" style={delay(450)} aria-label="How a complaint moves">
         <ol className="grid gap-6 md:grid-cols-4">

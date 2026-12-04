@@ -72,6 +72,14 @@ class Settings(BaseSettings):
     # Set on Vercel: flush traces after each request, because the function freezes afterwards.
     serverless: bool = Field(default=False, validation_alias=AliasChoices("SERVERLESS", "VERCEL"))
     jwt_hours: int = 8
+    # Phone line (Twilio-style voice webhooks). All three are needed; without them the line is off.
+    # PUBLIC_API_URL is this API's public address, e.g. https://loksetu-api.vercel.app (no slash).
+    twilio_account_sid: str | None = None
+    twilio_auth_token: str | None = None
+    public_api_url: str | None = None
+    # Calls allowed per caller per hour, and recordings per call (each costs speech and LLM calls).
+    phone_calls_per_hour: int = 8
+    phone_max_turns: int = 4
     # Citizens sign in with Google: the OAuth web client ID (public, *.apps.googleusercontent.com).
     google_client_id: str | None = None
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"

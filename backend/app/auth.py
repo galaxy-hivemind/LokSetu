@@ -319,8 +319,10 @@ def actor_for(user: CurrentUser, body_ctx: ActorContext | None) -> ActorContext:
 _CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 
 
-def new_access_code() -> str:
-    return "".join(secrets.choice(_CODE_ALPHABET) for _ in range(6))
+def new_access_code(numeric: bool = False) -> str:
+    """Six characters. Phone callers get digits only, because a keypad has no letters."""
+    alphabet = "0123456789" if numeric else _CODE_ALPHABET
+    return "".join(secrets.choice(alphabet) for _ in range(6))
 
 
 def codes_match(given: str | None, stored: str | None) -> bool:

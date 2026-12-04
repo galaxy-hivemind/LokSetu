@@ -111,6 +111,8 @@ export interface PriorityFactors {
 export interface Grievance {
   id: number;
   ref_no: string;
+  /** "phone" when it was filed on the helpline, "web" from the portal. */
+  channel?: string | null;
   language: Lang;
   original_text: string;
   transcript: string | null;

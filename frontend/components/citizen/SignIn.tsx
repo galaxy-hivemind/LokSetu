@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { GoogleButton } from "@/components/GoogleButton";
+import { Helpline } from "@/components/home/Helpline";
 import { Logo, Shield } from "@/components/icons";
 import { ErrorNote } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
@@ -42,6 +43,9 @@ export function CitizenSignIn() {
           <Shield size={16} />
           <span>We only read your name and email from Google. Your Google password never reaches LokSetu.</span>
         </p>
+        <div className="mt-4">
+          <Helpline compact />
+        </div>
         <div className="mt-5 space-y-2 text-[13px]">
           <Link href="/track" className="block font-semibold text-brand-600 hover:underline">
             Just checking a complaint? Track it with your reference and access code
