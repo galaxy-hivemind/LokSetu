@@ -4,6 +4,8 @@ These guards run in the backend, so they hold no matter what an agent or a promp
 - The AI can never close a sensitive case, or any case whose category forbids auto-resolution.
 - The AI can never close a case the citizen has not confirmed.
 - The AI can never reject a grievance. A human can, but must give a reason.
+- The AI can never take a case out of human review, and can never route or progress a sensitive,
+  identity-hiding or non-auto-resolvable case. Only a person releases those.
 """
 
 from app.models import Actor, Grievance, Status
@@ -59,3 +61,15 @@ def check_transition(g: Grievance, target: Status, actor: Actor, note: str | Non
 
     if target == S.CLOSED and current == S.IN_PROGRESS and actor != Actor.HUMAN_OFFICER:
         raise TransitionError("Only an officer can close a case that has not been marked resolved")
+
+    if actor == Actor.AI_SYSTEM and target != S.HUMAN_REVIEW:
+        if current == S.HUMAN_REVIEW:
+            raise PolicyViolation(
+                "RULE_HUMAN_REVIEW: only a person can release a case from human review"
+            )
+        if g.sensitive or g.identity_hiding or not g.auto_resolution_allowed:
+            if target in (S.ROUTED, S.IN_PROGRESS, S.RESOLVED_PENDING_CONFIRMATION):
+                raise PolicyViolation(
+                    "RULE_SENSITIVE: the AI may only hold this case for human review; "
+                    "a person must route and progress it"
+                )

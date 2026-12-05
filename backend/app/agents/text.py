@@ -148,5 +148,20 @@ GROUPED = {
 }
 
 
+RESOLUTION_ASK = {
+    "en": "The department reports that the work on your complaint {ref} is done. Please check, "
+    "then confirm that it is solved, or tell us it is not.",
+    "hi": "विभाग ने बताया है कि आपकी शिकायत {ref} पर काम पूरा हो गया है। कृपया जांचें, फिर पुष्टि करें "
+    "कि समस्या हल हो गई है, या बताएं कि नहीं हुई।",
+    "mr": "विभागाने कळवले आहे की तुमच्या तक्रारीवर {ref} काम पूर्ण झाले आहे. कृपया तपासा आणि "
+    "समस्या सुटली आहे का ते कळवा, किंवा सुटली नसल्यास सांगा.",
+}
+CLOSED_AFTER_CONFIRM = {
+    "en": "Thank you. Your complaint {ref} is closed because you confirmed it is solved.",
+    "hi": "धन्यवाद। आपकी शिकायत {ref} बंद कर दी गई है क्योंकि आपने पुष्टि की कि समस्या हल हो गई है।",
+    "mr": "धन्यवाद. तुमची तक्रार {ref} बंद केली आहे, कारण तुम्ही समस्या सुटल्याचे कळवले.",
+}
+
+
 def lang(language: str) -> str:
     return language if language in {"en", "hi", "mr"} else "en"

@@ -89,6 +89,7 @@ POST /agent/voice    speech-to-text (Sarvam) -> the same intake graph
 - The AI can **never reject** a grievance. A human officer can, and must give a reason.
 - Sensitive and identity-hiding categories always go to `HUMAN_REVIEW` on assignment.
 - Citizen identity is masked for identity-hiding categories unless the signed-in user may see it (see [Sign-in and roles](#sign-in-and-roles)).
+- A routine case (auto-routed, category allows auto-resolution) is resolved with the citizen: when the department's mock callback `WORK_COMPLETED` arrives, the AI asks the citizen to confirm, and closes the case only after they do (`auto_resolve`, `auto_close` in the audit trail). The AI can never release a case from human review or route a sensitive one; only a person can.
 - A citizen dispute automatically reopens the case, escalates it and notifies the District Grievance Coordination Cell (D020) by webhook.
 - Every AI action is logged as `{actor: "AI_SYSTEM", model, confidence, timestamp, reasoning, policy_rule, trace_id}`. Requests without these fields are refused.
 

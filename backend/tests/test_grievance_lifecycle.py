@@ -159,3 +159,90 @@ def test_mock_webhook_receiver(client, make_grievance):
     )
     assert r.status_code == 200 and r.json()["grievance_id"] == g["id"]
     assert client.post("/webhooks/mock/NOPE", json={}).status_code == 404
+
+
+# ---- the AI cannot release a held case; routine cases resolve with the citizen
+
+
+def _agent_status(client, ref, status):
+    return client.post(f"/grievances/{ref}/status", json={"status": status, "ctx": AI})
+
+
+def test_ai_cannot_release_a_sensitive_case_from_human_review(client, make_grievance):
+    g = make_grievance(category_id="C017", taluka="Loha")
+    client.post(f"/grievances/{g['ref_no']}/assign", json={"ctx": AI})
+    for target in ("IN_PROGRESS", "ROUTED", "RESOLVED_PENDING_CONFIRMATION"):
+        assert _agent_status(client, g["ref_no"], target).status_code in (403, 422)
+    held = client.get(f"/grievances/{g['ref_no']}").json()
+    assert held["status"] == "HUMAN_REVIEW"
+
+
+def test_ai_cannot_route_a_sensitive_case_directly(client, make_grievance):
+    g = make_grievance(category_id="C010", taluka="Nanded")  # created, not yet assigned
+    r = _agent_status(client, g["ref_no"], "ROUTED")
+    assert r.status_code == 403 and "RULE_SENSITIVE" in r.json()["detail"]
+
+
+def test_ai_cannot_release_a_low_confidence_human_review_case(client, make_grievance):
+    from app import lifecycle
+    from app.models import Actor, Grievance, Status
+
+    g = Grievance(
+        status=Status.HUMAN_REVIEW,
+        sensitive=False,
+        identity_hiding=False,
+        auto_resolution_allowed=True,
+        ref_no="LS-T",
+    )
+    try:
+        lifecycle.check_transition(g, Status.ROUTED, Actor.AI_SYSTEM)
+    except lifecycle.PolicyViolation as exc:
+        assert "RULE_HUMAN_REVIEW" in str(exc)
+    else:
+        raise AssertionError("the AI released a case from human review")
+    lifecycle.check_transition(g, Status.ROUTED, Actor.HUMAN_OFFICER)  # a person may
+
+
+def test_work_completed_callback_asks_the_citizen_then_ai_closes(client, make_grievance):
+    from tests.conftest import access_code
+
+    g = make_grievance(category_id="C001", taluka="Ardhapur")
+    ref = g["ref_no"]
+    client.post(f"/grievances/{ref}/assign", json={"ctx": AI})
+    # Mark it as auto-routed, as the policy gate would for a routine, confident case.
+    from app.db import SessionLocal
+    from app.models import Grievance
+
+    with SessionLocal() as db:
+        row = db.query(Grievance).filter_by(ref_no=ref).one()
+        row.policy_decision = "AUTO_ROUTE"
+        db.commit()
+    r = client.post(
+        "/webhooks/mock/MOCK-WEBHOOK-D001",
+        json={"event": "WORK_COMPLETED", "ref_no": ref, "note": "Patched the pothole"},
+        headers={"X-Role": "supervisor"},
+    )
+    assert r.status_code == 200 and r.json()["delivery_status"] == "AUTO_RESOLVE_ASKED_CITIZEN"
+    assert client.get(f"/grievances/{ref}").json()["status"] == "RESOLVED_PENDING_CONFIRMATION"
+    # The AI has not closed it: only the citizen's confirmation does.
+    assert _agent_status(client, ref, "CLOSED").status_code == 403
+    done = client.post(f"/grievances/{ref}/confirm", json={"code": access_code(ref)})
+    assert done.status_code == 200 and done.json()["status"] == "CLOSED"
+    audit = client.get("/audit", params={"grievance_ref": ref}).json()
+    steps = [(a["actor"], a["action"], a["model"]) for a in audit]
+    assert ("AI_SYSTEM", "auto_resolve", "auto-resolution-v1") in steps
+    assert ("CITIZEN", "citizen_confirm", None) in steps
+    assert ("AI_SYSTEM", "auto_close", "auto-resolution-v1") in steps
+
+
+def test_work_completed_on_a_sensitive_case_is_held_for_a_person(client, make_grievance):
+    g = make_grievance(category_id="C017", taluka="Loha")
+    ref = g["ref_no"]
+    client.post(f"/grievances/{ref}/assign", json={"ctx": AI})
+    r = client.post(
+        "/webhooks/mock/MOCK-WEBHOOK-D017",
+        json={"event": "WORK_COMPLETED", "ref_no": ref},
+        headers={"X-Role": "supervisor"},
+    )
+    assert r.json()["delivery_status"] == "HELD_FOR_HUMAN"
+    assert client.get(f"/grievances/{ref}").json()["status"] == "HUMAN_REVIEW"

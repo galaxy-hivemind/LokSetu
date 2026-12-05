@@ -68,3 +68,36 @@ def ensure_demo_users(db: Session) -> int:
     db.commit()
     log.info("Created %d demo accounts (see README for the sign-ins)", len(users))
     return len(users)
+
+
+def reset_demo_passwords(db: Session, new_password: str) -> int:
+    """Set one new password on every demo staff account (admin, supervisor, agent, officers)."""
+    if len(new_password) < 12:
+        raise ValueError("Use a password of at least 12 characters")
+    pwd = hash_password(new_password)
+    users = db.scalars(select(User)).all()
+    for u in users:
+        u.password_hash = pwd
+    db.commit()
+    return len(users)
+
+
+def main() -> None:
+    """`python -m app.accounts reset-passwords`: reads the new password from NEW_STAFF_PASSWORD."""
+    import os
+    import sys
+
+    from app.db import SessionLocal
+
+    if sys.argv[1:] != ["reset-passwords"] or not os.environ.get("NEW_STAFF_PASSWORD"):
+        sys.exit("Usage: NEW_STAFF_PASSWORD=... python -m app.accounts reset-passwords")
+    with SessionLocal() as db:
+        print(
+            "Passwords reset on",
+            reset_demo_passwords(db, os.environ["NEW_STAFF_PASSWORD"]),
+            "accounts",
+        )
+
+
+if __name__ == "__main__":
+    main()

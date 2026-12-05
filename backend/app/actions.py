@@ -11,10 +11,11 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import audit
+from app import audit, policy
+from app.agents import text as T
 from app.auth import new_access_code
 from app.config import get_settings
-from app.lifecycle import check_transition
+from app.lifecycle import PolicyViolation, check_transition
 from app.models import (
     Actor,
     Alert,
@@ -207,6 +208,63 @@ def update_status(
     return g
 
 
+AUTO_RESOLVE_MODEL = "auto-resolution-v1"
+
+
+def is_auto_resolvable(g: Grievance) -> bool:
+    """A routine case: the policy gate auto-routed it and the Category Master allows it."""
+    return (
+        g.policy_decision == policy.AUTO_ROUTE
+        and g.auto_resolution_allowed
+        and not g.sensitive
+        and not g.identity_hiding
+    )
+
+
+@observe(name="auto-resolve-routine", as_type="tool", capture_input=False, capture_output=False)
+def auto_resolve(db: Session, g: Grievance, department_note: str | None = None) -> Grievance:
+    """The department reported the work done: ask the citizen to confirm. Routine cases only.
+
+    The AI does not decide the problem is solved. It only moves the case to "waiting for the
+    citizen" and tells them. The case closes when the citizen confirms, and never for a sensitive
+    or human-reviewed case (the guards in `lifecycle.check_transition` refuse those).
+    """
+    if not is_auto_resolvable(g):
+        raise PolicyViolation("This case is not eligible for automatic resolution")
+    if g.status not in (Status.ROUTED, Status.IN_PROGRESS):
+        raise ValueError(f"Cannot ask for confirmation while the case is {g.status}")
+    ctx = ActorContext(
+        actor=Actor.AI_SYSTEM,
+        model=AUTO_RESOLVE_MODEL,
+        confidence=g.classification_confidence or 0.0,
+        reasoning="The department reported the work done. This category allows auto-resolution, "
+        "so the citizen is asked to confirm. Nothing closes until they do.",
+    )
+    for target in (Status.IN_PROGRESS, Status.RESOLVED_PENDING_CONFIRMATION):
+        if g.status == target:
+            continue
+        check_transition(g, target, ctx.actor)
+        before = _snapshot(g)
+        g.status = target
+        audit.record(
+            db,
+            ctx,
+            "update_status" if target == Status.IN_PROGRESS else "auto_resolve",
+            g.id,
+            before=before,
+            after={**_snapshot(g), "department_note": department_note},
+        )
+    notify_citizen(
+        db,
+        g,
+        "WHATSAPP" if g.citizen_contact else "IN_APP",
+        T.RESOLUTION_ASK[T.lang(g.language)].format(ref=g.ref_no),
+        ctx,
+    )
+    db.commit()
+    return g
+
+
 @observe(name="confirm-resolution", as_type="tool", capture_input=False, capture_output=False)
 def citizen_confirm(
     db: Session, g: Grievance, note: str | None, citizen_id: str | None
@@ -216,13 +274,35 @@ def citizen_confirm(
     ctx = ActorContext(actor=Actor.CITIZEN, actor_id=citizen_id)
     before = _snapshot(g)
     g.citizen_confirmed = True
-    if not g.sensitive:
+    auto = is_auto_resolvable(g)
+    if not g.sensitive and not auto:
         # Sensitive cases stay open until a human officer closes them.
         check_transition(g, Status.CLOSED, Actor.CITIZEN)
         g.status = Status.CLOSED
     audit.record(
         db, ctx, "citizen_confirm", g.id, before=before, after={**_snapshot(g), "note": note}
     )
+    if auto:
+        # A routine case that the AI resolved is closed by the AI, but only now that the citizen
+        # has confirmed. The backend guards still apply (see lifecycle.check_transition).
+        ai = ActorContext(
+            actor=Actor.AI_SYSTEM,
+            model=AUTO_RESOLVE_MODEL,
+            confidence=g.classification_confidence or 0.0,
+            reasoning="The citizen confirmed the resolution and the Category Master allows "
+            "auto-resolution for this category, so the case is closed.",
+        )
+        check_transition(g, Status.CLOSED, ai.actor)
+        before = _snapshot(g)
+        g.status = Status.CLOSED
+        audit.record(db, ai, "auto_close", g.id, before=before, after=_snapshot(g))
+        notify_citizen(
+            db,
+            g,
+            "WHATSAPP" if g.citizen_contact else "IN_APP",
+            T.CLOSED_AFTER_CONFIRM[T.lang(g.language)].format(ref=g.ref_no),
+            ai,
+        )
     db.commit()
     # Citizen feedback becomes a score on the trace that routed the case.
     score(g.trace_id, "citizen-confirmed-resolution", 1, "BOOLEAN")

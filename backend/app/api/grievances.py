@@ -167,6 +167,10 @@ def _event_label(entry: AuditLog, db: Session) -> str | None:
             return "Status changed to " + str(after.get("status", "")).replace("_", " ").title()
         case "escalate":
             return "Escalated to a supervisor"
+        case "auto_resolve":
+            return "The department reported the work done; you were asked to confirm"
+        case "auto_close":
+            return "Closed after you confirmed it is solved"
         case "citizen_confirm":
             return "You confirmed the resolution"
         case "citizen_dispute":

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import auth
+from app import actions, auth
 from app.auth import CurrentUser
 from app.db import get_db
 from app.models import (
@@ -131,5 +131,14 @@ def receive_mock_webhook(
         payload=payload,
     )
     db.add(evt)
+    if evt.event == "WORK_COMPLETED" and grievance_id:
+        # The department says the work is done. A routine case goes to the citizen for
+        # confirmation; a sensitive or human-reviewed case is left for its officer.
+        g = db.get(Grievance, grievance_id)
+        if actions.is_auto_resolvable(g) and g.status in ("ROUTED", "IN_PROGRESS"):
+            actions.auto_resolve(db, g, str(payload.get("note") or "")[:500] or None)
+            evt.delivery_status = "AUTO_RESOLVE_ASKED_CITIZEN"
+        else:
+            evt.delivery_status = "HELD_FOR_HUMAN"
     db.commit()
     return evt

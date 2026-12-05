@@ -93,3 +93,14 @@ A password that is right for the wrong portal is refused, and a citizen's token 
 4. Set it on both Vercel projects, then redeploy both:
    - API project: `GOOGLE_CLIENT_ID`
    - Web project: `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (read at build time, so the web project must be rebuilt)
+
+## Changing the demo staff passwords
+
+The accounts created at first start (admin, supervisor, ai-agent and one officer per department) share one password. Before sharing the link, set a strong one on the live database. Run this from `backend/` with the production `DATABASE_URL` in your shell (never commit it), and choose a password of at least 12 characters:
+
+```bash
+read -s "NEW_STAFF_PASSWORD?New staff password: "; export NEW_STAFF_PASSWORD
+uv run python -m app.accounts reset-passwords
+```
+
+Also set `DEMO_PASSWORD` on the API project to the same value, so a database that is ever rebuilt does not fall back to the default.

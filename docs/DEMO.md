@@ -61,10 +61,19 @@ Show the home page (`/`) for a few seconds.
 
 1. "I speak in Marathi. The AI turns it into a draft and asks me to confirm. Nothing is filed until I do." (Show the draft card: *Potholes / damaged roads*, Ardhapur, the AI-draft label and the confidence.)
 2. Confirm. "It is routed to the Public Works Department by rule P7: not sensitive, confident, auto-routing allowed. I get a reference number and an access code, and a message in Marathi."
-3. Switch to the **officer.d001** window: open the case. "The officer sees the AI's reasoning, the rule applied, similar past cases and the deadline estimate. Everything the AI did is in the audit trail under `AI_SYSTEM`, with the model, the confidence and why." Click **Start work**, then **Mark resolved, ask citizen**.
-4. Back in the citizen window, **Track** the complaint with the reference and code. "The citizen sees every step and who did it. The department says it is solved; the citizen confirms." Click **Yes, it is solved**. The case closes.
+3. Switch to the **officer.d001** window: open the case. "The officer sees the AI's reasoning, the rule applied, similar past cases and the deadline estimate. Everything the AI did is in the audit trail under `AI_SYSTEM`, with the model, the confidence and why."
+4. Show the department finishing the work. Either click **Start work**, then **Mark resolved, ask citizen** as the officer, or play the department's callback so the AI takes over the resolution (replace `REF` and sign in as the supervisor):
 
-**Expect:** rule P7, status ROUTED, then CLOSED. The timeline shows AI assistant steps, then Officer steps.
+   ```bash
+   curl -X POST localhost:8000/webhooks/mock/MOCK-WEBHOOK-D001 \
+     -H "Authorization: Bearer $SUPERVISOR_TOKEN" -H "Content-Type: application/json" \
+     -d '{"event":"WORK_COMPLETED","ref_no":"REF","note":"Pothole filled"}'
+   ```
+
+   "The department reports the work done. This category allows auto-resolution, so the AI asks the citizen to confirm. It cannot close the case itself yet." The case moves to *waiting for the citizen*, and the audit trail shows `auto_resolve` by `AI_SYSTEM`.
+5. Back in the citizen window, **Track** the complaint with the reference and code. "The citizen sees every step and who did it." Click **Yes, it is solved**. "Now the AI closes it: the audit trail shows `auto_close` by `AI_SYSTEM`, after the citizen's confirmation." For a sensitive case the same callback is only logged as *held for a human*.
+
+**Expect:** rule P7, status ROUTED, then RESOLVED_PENDING_CONFIRMATION, then CLOSED. The callback shows `AUTO_RESOLVE_ASKED_CITIZEN`. The timeline shows AI assistant steps, then Officer steps.
 
 ### 1:30 to 2:50. Scenario 2: a sensitive complaint stays with a person
 
