@@ -30,14 +30,14 @@ export function LineChart({ labels, series }: { labels: string[]; series: Series
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Chart of ${series.map((s) => s.label).join(" and ")} over the last ${labels.length} days`} className="mt-3 h-auto w-full">
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="#e4e9f5" strokeDasharray="3 5" />
-            <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#8a95b3">
+            <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="#e7dcc6" strokeDasharray="3 5" />
+            <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#a3967c">
               {Math.round(t)}
             </text>
           </g>
         ))}
         {labels.map((l, i) => (
-          <text key={l + i} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#8a95b3">
+          <text key={l + i} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#a3967c">
             {l}
           </text>
         ))}
@@ -75,7 +75,7 @@ export function Donut({ slices, centerLabel }: { slices: Slice[]; centerLabel: s
   return (
     <div className="flex flex-wrap items-center gap-x-8 gap-y-5">
       <svg viewBox="0 0 140 140" className="h-40 w-40 shrink-0" role="img" aria-label={`${total} ${centerLabel}: ${slices.map((s) => `${s.label} ${s.value}`).join(", ")}`}>
-        <circle cx="70" cy="70" r={R} fill="none" stroke="#eef1f8" strokeWidth="18" />
+        <circle cx="70" cy="70" r={R} fill="none" stroke="#efe7d6" strokeWidth="18" />
         {total > 0 &&
           slices
             .filter((s) => s.value > 0)
@@ -101,10 +101,10 @@ export function Donut({ slices, centerLabel }: { slices: Slice[]; centerLabel: s
               offset += len;
               return el;
             })}
-        <text x="70" y="68" textAnchor="middle" fontSize="26" fontWeight="800" fill="#0f1b3d">
+        <text x="70" y="68" textAnchor="middle" fontSize="26" fontWeight="800" fill="#1f1b16">
           {total}
         </text>
-        <text x="70" y="86" textAnchor="middle" fontSize="11" fill="#5f6b8a">
+        <text x="70" y="86" textAnchor="middle" fontSize="11" fill="#6b6255">
           {centerLabel}
         </text>
       </svg>

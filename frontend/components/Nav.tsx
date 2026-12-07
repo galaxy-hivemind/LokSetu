@@ -17,7 +17,7 @@ function areaOf(path: string): Area {
 }
 
 const PORTAL_LABEL: Record<Area, string> = {
-  home: "Every voice heard. Every grievance addressed.",
+  home: "Nanded district grievance desk",
   citizen: "Citizen portal",
   officer: "Officer portal",
   supervisor: "Supervisor portal",
@@ -72,14 +72,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const dark = staffArea;
   const cls = (active: boolean) =>
-    `slow flex items-center gap-3 rounded-xl px-4 py-3 text-[14px] font-semibold ${
+    `slow flex items-center gap-3 rounded-md border-l-[3px] px-4 py-2.5 text-[15px] font-semibold ${
       dark
         ? active
-          ? "bg-brand-600 text-white shadow-[0_8px_20px_-8px_rgba(61,99,232,0.8)]"
-          : "text-white/70 hover:bg-white/10 hover:text-white"
+          ? "border-haldi bg-white/8 text-white"
+          : "border-transparent text-white/65 hover:bg-white/6 hover:text-white"
         : active
-          ? "bg-brand-50 text-brand-600"
-          : "text-ink/75 hover:bg-brand-50/70 hover:text-ink"
+          ? "border-brand-600 bg-paper text-brand-600 shadow-[0_1px_0_var(--color-line-strong)]"
+          : "border-transparent text-ink/70 hover:bg-paper/70 hover:text-ink"
     }`;
 
   const initial = (name ?? "?").trim().charAt(0).toUpperCase();
@@ -88,8 +88,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <Link href="/" className="flex items-center gap-3">
       <Logo size={dark ? 38 : 44} />
       <span className="leading-tight">
-        <span className={`display block text-[22px] ${dark ? "text-white" : "text-ink"}`}>LokSetu</span>
-        <span className={`block text-[11px] font-medium ${dark ? "text-white/60" : "text-muted"}`}>
+        <span className={`display block text-[24px] ${dark ? "text-white" : "text-ink"}`}>
+          LokSetu <span className={`hidden text-[17px] sm:inline ${dark ? "text-white/50" : "text-muted"}`}>लोकसेतू</span>
+        </span>
+        <span className={`hidden text-[12px] font-medium sm:block ${dark ? "text-white/55" : "text-muted"}`}>
           {PORTAL_LABEL[area]}
         </span>
       </span>
@@ -100,7 +102,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
   if (isLogin) {
     return (
       <div className="min-h-screen">
-        <header className="flex items-center justify-between px-6 py-5 sm:px-10">{brand}</header>
+        <header className="flex items-center justify-between bg-navy px-6 py-4 sm:px-10">
+          {brand}
+          <span className="label hidden !text-white/50 sm:block">Staff entrance · कर्मचारी प्रवेश</span>
+        </header>
         <main>{children}</main>
       </div>
     );
@@ -109,7 +114,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Small screens: a top bar */}
-      <header className={`flex items-center justify-between gap-4 px-5 py-3 lg:hidden ${dark ? "bg-navy" : "bg-white/80 backdrop-blur"}`}>
+      <header className={`flex items-center justify-between gap-4 border-b px-5 py-3 lg:hidden ${dark ? "border-white/10 bg-navy" : "border-line-strong bg-canvas"}`}>
         {brand}
         <nav aria-label="Main" className="flex items-center gap-1 overflow-x-auto">
           {items.map((i) => (
@@ -123,7 +128,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       {/* Large screens: the sidebar */}
       <aside
         className={`sticky top-0 hidden h-screen w-[264px] shrink-0 flex-col px-5 py-7 lg:flex ${
-          dark ? "bg-navy" : "border-r border-line-strong/50 bg-white/70 backdrop-blur"
+          dark ? "bg-navy" : "border-r border-line-strong bg-[#efe7d6]"
         }`}
       >
         <div className="px-1">{brand}</div>
@@ -138,28 +143,28 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
         <div className="mt-auto space-y-3">
           {dark && (
-            <div className="rounded-2xl bg-navy-2 px-4 py-3.5 text-[12px] text-white/70">
+            <div className="rounded-md border border-white/12 px-4 py-3.5 text-[12.5px] text-white/65">
               <p className="flex items-center gap-2 font-semibold text-white">
-                <i aria-hidden className="inline-block h-2 w-2 rounded-full bg-[#34d399]" /> System online
+                <i aria-hidden className="inline-block h-2 w-2 rounded-full bg-haldi" /> On the record
               </p>
-              <p className="mt-1">Every AI action is recorded under AI_SYSTEM.</p>
+              <p className="mt-1">Every AI action is written to the register under AI_SYSTEM.</p>
             </div>
           )}
           {!dark && (
-            <div className="rounded-2xl bg-brand-50 px-4 py-3.5 text-[12px] text-brand-700">
-              <p className="flex items-center gap-2 font-semibold">
+            <div className="rounded-md border border-dashed border-verm/50 px-4 py-3.5 text-[13px] text-ink/80">
+              <p className="flex items-center gap-2 font-semibold text-verm">
                 <Shield size={16} /> A person decides
               </p>
-              <p className="mt-1 text-brand-700/80">AI never closes or rejects a sensitive case.</p>
+              <p className="mt-1">The AI never closes or rejects a sensitive complaint. An officer does.</p>
             </div>
           )}
           {ready && signedIn ? (
-            <div className={`flex items-center gap-3 rounded-2xl px-3 py-3 ${dark ? "bg-navy-2" : "bg-white shadow-card"}`}>
+            <div className={`flex items-center gap-3 rounded-md px-3 py-3 ${dark ? "bg-navy-2" : "border border-line-strong bg-paper"}`}>
               {citizen?.picture && !staffArea ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={citizen.picture} alt="" referrerPolicy="no-referrer" className="h-10 w-10 shrink-0 rounded-full" />
               ) : (
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-600 text-[15px] font-bold text-white">{initial}</span>
+                <span className="display grid h-10 w-10 shrink-0 place-items-center rounded-full bg-haldi text-[18px] text-ink">{initial}</span>
               )}
               <span className="min-w-0 flex-1 leading-tight">
                 <span className={`block truncate text-[13px] font-semibold ${dark ? "text-white" : "text-ink"}`}>{name}</span>
@@ -191,9 +196,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className="min-w-0 flex-1">
         <main>{children}</main>
         <footer className="px-6 pb-8 pt-12 sm:px-10">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-strong/60 pt-5 text-[12px] text-muted">
-            <p>A hackathon prototype. All data is synthetic. AI output is a suggestion, never a verified fact.</p>
-            <p className="font-semibold text-brand-600">लोकसेतू · the bridge between people and administration</p>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-strong pt-5 text-[13px] text-muted">
+            <p>A HackFusion 4 prototype for Nanded district. All data is synthetic. AI output is a suggestion, never a verified fact.</p>
+            <p className="display text-[15px] text-ink/80">लोकसेतू · लोक आणि प्रशासन यांच्यातील पूल</p>
           </div>
         </footer>
       </div>

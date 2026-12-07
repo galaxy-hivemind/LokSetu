@@ -91,7 +91,7 @@ export function OfficerConsole() {
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
               className={`slow inline-flex items-center gap-2 rounded-full px-4 py-2 font-semibold ${
-                tab === t.id ? "bg-brand-600 text-white shadow-[0_8px_18px_-8px_rgba(36,71,201,0.9)]" : "bg-white text-muted shadow-card hover:text-ink"
+                tab === t.id ? "bg-brand-600 text-white shadow-[0_8px_18px_-8px_rgba(18,26,71,0.9)]" : "bg-white text-muted shadow-card hover:text-ink"
               }`}
             >
               {t.label}

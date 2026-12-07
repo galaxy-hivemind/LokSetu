@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
-import { Noto_Sans_Devanagari, Plus_Jakarta_Sans } from "next/font/google";
+import { IBM_Plex_Mono, Mukta, Tiro_Devanagari_Marathi } from "next/font/google";
 import "./globals.css";
 import { Shell } from "@/components/Nav";
 import { AuthProvider } from "@/lib/auth";
 
-const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
-const devanagari = Noto_Sans_Devanagari({ variable: "--font-deva", subsets: ["devanagari", "latin"], weight: ["400", "500", "600", "700", "800"] });
+// Tiro Devanagari Marathi: a Marathi book face with a matching Latin, for headings.
+// Mukta (Ek Type, Mumbai): Devanagari and Latin drawn together, for reading.
+const tiro = Tiro_Devanagari_Marathi({ variable: "--font-tiro", subsets: ["devanagari", "latin"], weight: "400", style: ["normal", "italic"] });
+const mukta = Mukta({ variable: "--font-mukta", subsets: ["devanagari", "latin"], weight: ["400", "500", "600", "700"] });
+const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500", "600"] });
 
 export const metadata: Metadata = {
   title: "LokSetu: agentic grievance redressal",
@@ -17,7 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${jakarta.variable} ${devanagari.variable} h-full`}
+      className={`${tiro.variable} ${mukta.variable} ${plexMono.variable} h-full`}
     >
       <body className="min-h-full">
         <AuthProvider>

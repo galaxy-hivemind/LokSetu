@@ -175,7 +175,7 @@ export function Track({ lang, initialRef, initialCode }: { lang: Lang; initialRe
             <ol className="mt-6 ml-[6px] border-l-2 border-brand-100">
               {data.events.map((e, i) => (
                 <li key={i} className="rise relative pb-7 pl-8 last:pb-0" style={delay(300 + i * 220)}>
-                  <span aria-hidden className="absolute -left-[7px] top-[5px] h-[13px] w-[13px] rounded-full border-[3px] border-white bg-brand-600 shadow-[0_0_0_1px_#2447c9]" />
+                  <span aria-hidden className="absolute -left-[7px] top-[5px] h-[13px] w-[13px] rounded-full border-[3px] border-white bg-brand-600 shadow-[0_0_0_1px_#26348a]" />
                   <p className="text-[16px]">{e.label}</p>
                   <p className="mt-0.5 text-[12px] text-muted">
                     {fmtTime(e.at)} · <span className={e.by === "Officer" ? "text-moss" : e.by === "AI assistant" ? "text-steel" : ""}>{t.by[e.by]}</span>

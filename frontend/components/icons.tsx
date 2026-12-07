@@ -175,13 +175,14 @@ export const Camera = ({ size = 20 }: { size?: number }) => (
   </svg>
 );
 
-/** The LokSetu mark: three people over a bridge arch. */
+/** The LokSetu mark: a setu (bridge) of two arches on an indigo seal, with the citizen as a haldi dot. */
 export const Logo = ({ size = 40 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden>
-    <circle cx="24" cy="9" r="4.2" fill="#2447c9" />
-    <circle cx="12" cy="14" r="3.4" fill="#5b7bf0" />
-    <circle cx="36" cy="14" r="3.4" fill="#5b7bf0" />
-    <path d="M5 40c0-10 8-17 19-17s19 7 19 17" stroke="#2447c9" strokeWidth="5" strokeLinecap="round" />
-    <path d="M12 40c0-6 5-10.5 12-10.5S36 34 36 40" stroke="#8fa6f7" strokeWidth="4" strokeLinecap="round" />
+    <rect x="2" y="2" width="44" height="44" rx="9" fill="#26348a" />
+    <rect x="5" y="5" width="38" height="38" rx="6.5" stroke="#fffcf5" strokeOpacity="0.28" />
+    <path d="M10 34c0-7.2 4.6-12 10.5-12S31 26.8 31 34" stroke="#fffcf5" strokeWidth="3" strokeLinecap="round" />
+    <path d="M21 34c0-5.4 3.6-9 7.7-9S36.5 28.6 36.5 34" stroke="#fffcf5" strokeWidth="3" strokeLinecap="round" strokeOpacity="0.7" />
+    <path d="M8.5 34.5h31" stroke="#fffcf5" strokeWidth="2.4" strokeLinecap="round" />
+    <circle cx="20.5" cy="14.5" r="3.6" fill="#e0a21b" />
   </svg>
 );

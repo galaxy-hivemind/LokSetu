@@ -333,7 +333,7 @@ export function PhoneSim() {
       </div>
 
       <div className="mx-auto w-full max-w-[340px]">
-        <div className="rounded-[40px] border-[6px] border-ink bg-ink p-4 shadow-[0_30px_60px_-30px_rgba(15,29,74,0.6)]">
+        <div className="rounded-[40px] border-[6px] border-ink bg-ink p-4 shadow-[0_30px_60px_-30px_rgba(31,27,22,0.6)]">
           <div className="rounded-[26px] bg-canvas p-4" aria-live="polite">
             <div className="flex items-baseline justify-between text-[12px] text-muted">
               <span>LokSetu helpline</span>
@@ -370,7 +370,7 @@ export function PhoneSim() {
                 type="button"
                 onClick={() => hangUp("ended")}
                 aria-label="Hang up"
-                className="slow grid h-16 w-16 place-items-center rounded-full bg-[#d9382c] text-white hover:bg-[#b82d22]"
+                className="slow grid h-16 w-16 place-items-center rounded-full bg-[#b8391f] text-white hover:bg-[#962e18]"
               >
                 <span className="rotate-[135deg]">
                   <Phone size={26} />
@@ -381,7 +381,7 @@ export function PhoneSim() {
                 type="button"
                 onClick={() => void dial()}
                 aria-label="Call the helpline"
-                className="slow grid h-16 w-16 place-items-center rounded-full bg-[#1e9e5a] text-white hover:bg-[#167a45]"
+                className="slow grid h-16 w-16 place-items-center rounded-full bg-[#2f6b45] text-white hover:bg-[#24573a]"
               >
                 <Phone size={26} />
               </button>

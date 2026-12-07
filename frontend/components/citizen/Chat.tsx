@@ -225,7 +225,7 @@ export function Chat({
               <button
                 onClick={() => void toggleRecording()}
                 aria-label={t.mic}
-                className="breathe slow relative grid h-20 w-20 shrink-0 place-items-center rounded-full bg-brand-600 text-white shadow-[0_16px_32px_-12px_rgba(36,71,201,0.9)] hover:bg-brand-700"
+                className="breathe slow relative grid h-20 w-20 shrink-0 place-items-center rounded-full bg-brand-600 text-white shadow-[0_16px_32px_-12px_rgba(18,26,71,0.9)] hover:bg-brand-700"
               >
                 <Mic size={28} />
               </button>
@@ -360,7 +360,7 @@ function Message({
   if (role === "user") {
     return (
       <div className="rise flex justify-end">
-        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-brand-600 px-5 py-3.5 text-[16px] leading-relaxed text-white shadow-[0_10px_22px_-12px_rgba(36,71,201,0.8)]">
+        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-brand-600 px-5 py-3.5 text-[16px] leading-relaxed text-white shadow-[0_10px_22px_-12px_rgba(18,26,71,0.8)]">
           {voice && <Mic size={13} />}
           {voice && <span className="sr-only">voice message </span>}
           {voice ? " " : ""}

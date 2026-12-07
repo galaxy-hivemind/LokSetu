@@ -24,8 +24,8 @@ const METRICS: { id: Metric; label: string; blurb: string }[] = [
   { id: "sensitive", label: "Sensitive", blurb: "Open sensitive cases, which only a person may close." },
 ];
 
-const BASE = [231, 237, 252]; // pale blue
-const TARGET: Record<Metric, number[]> = { open: [36, 71, 201], risk: [226, 112, 18], sensitive: [201, 40, 52] };
+const BASE = [241, 233, 216]; // record paper
+const TARGET: Record<Metric, number[]> = { open: [38, 52, 138], risk: [196, 132, 16], sensitive: [184, 57, 31] };
 
 function mix(metric: Metric, t: number): { fill: string; dark: boolean } {
   const to = TARGET[metric];

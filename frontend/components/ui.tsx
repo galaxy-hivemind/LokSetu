@@ -2,19 +2,19 @@ import type { ReactNode } from "react";
 
 type Tone = "neutral" | "brand" | "warn" | "danger" | "ok" | "info";
 
-// Tinted pills: a soft background with a darker word, as in the reference dashboards.
+// Rubber stamps: the ink colour carries the meaning, the outline says "this was decided".
 const PILL: Record<Tone, string> = {
-  neutral: "bg-[#eef1f8] text-muted",
-  brand: "bg-brand-50 text-brand-600",
-  warn: "bg-ochre-bg text-ochre",
-  danger: "bg-verm-bg text-verm",
-  ok: "bg-moss-bg text-moss",
-  info: "bg-steel-bg text-steel",
+  neutral: "text-muted",
+  brand: "text-brand-600",
+  warn: "text-ochre bg-ochre-bg/60",
+  danger: "text-verm bg-verm-bg/60",
+  ok: "text-moss bg-moss-bg/60",
+  info: "text-steel",
 };
 
 export function Badge({ tone = "neutral", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
   return (
-    <span title={title} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold leading-4 ${PILL[tone]}`}>
+    <span title={title} className={`stamp ${PILL[tone]}`}>
       {children}
     </span>
   );
@@ -32,7 +32,7 @@ export function statusTone(s: string): Tone {
   return "brand";
 }
 
-/** A panel: white, generously rounded, with a soft blue shadow. */
+/** A panel: a sheet of record paper with a printed edge. */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`card ${className}`}>{children}</section>;
 }
@@ -45,16 +45,16 @@ export function Button({
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost" }) {
   const styles = {
     primary:
-      "bg-brand-600 text-white shadow-[0_10px_22px_-10px_rgba(36,71,201,0.8)] hover:bg-brand-700 disabled:bg-line-strong disabled:shadow-none",
+      "bg-brand-600 text-paper shadow-[0_2px_0_var(--color-brand-900)] hover:bg-brand-700 active:translate-y-px active:shadow-none disabled:bg-line-strong disabled:shadow-none",
     secondary:
-      "border border-line-strong bg-white text-ink hover:border-brand-500 hover:text-brand-600 disabled:border-line disabled:text-line-strong",
-    danger: "border border-verm/60 bg-white text-verm hover:bg-verm hover:text-white disabled:border-line disabled:text-line-strong",
+      "border border-ink/25 bg-paper text-ink hover:border-brand-600 hover:text-brand-600 disabled:border-line disabled:text-line-strong",
+    danger: "border border-verm/60 bg-paper text-verm hover:bg-verm hover:text-white disabled:border-line disabled:text-line-strong",
     ghost: "text-brand-600 hover:bg-brand-50 disabled:text-line-strong",
   }[variant];
   return (
     <button
       {...rest}
-      className={`slow inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-[14px] font-semibold disabled:cursor-not-allowed ${styles} ${className}`}
+      className={`slow inline-flex items-center justify-center gap-2 rounded-md px-5 py-2.5 text-[15px] font-semibold disabled:cursor-not-allowed ${styles} ${className}`}
     >
       {children}
     </button>
@@ -63,7 +63,7 @@ export function Button({
 
 /** A rounded meter. The fill grows in slowly. */
 export function Bar({ value, tone = "brand", label }: { value: number; tone?: "brand" | "warn" | "danger"; label: string }) {
-  const color = { brand: "bg-brand-500", warn: "bg-ochre", danger: "bg-verm" }[tone];
+  const color = { brand: "bg-brand-600", warn: "bg-haldi", danger: "bg-verm" }[tone];
   const pct = Math.min(100, Math.max(0, value * 100));
   return (
     <div
@@ -72,7 +72,7 @@ export function Bar({ value, tone = "brand", label }: { value: number; tone?: "b
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(pct)}
-      className="h-2 w-full overflow-hidden rounded-full bg-[#e8edf8]"
+      className="h-1.5 w-full overflow-hidden rounded-full bg-line"
     >
       <div className="h-full" style={{ width: `${pct}%` }}>
         <div className={`grow h-full w-full rounded-full ${color}`} />
@@ -89,9 +89,9 @@ export function AiLabel() {
   return (
     <span
       title="Produced by AI. Not verified. A person makes the final decision."
-      className="inline-flex items-center gap-1 rounded-full bg-steel-bg px-2.5 py-1 text-[11px] font-semibold text-steel"
+      className="stamp border-dashed text-steel"
     >
-      AI draft, not verified
+      AI draft · not verified
     </span>
   );
 }
@@ -99,7 +99,7 @@ export function AiLabel() {
 export function ErrorNote({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="fade rounded-xl border border-verm/25 bg-verm-bg px-4 py-2.5 text-[13px] font-medium text-verm">
+    <p role="alert" className="fade rounded-md border-l-4 border-verm bg-verm-bg px-4 py-2.5 text-[14px] font-medium text-verm">
       {message}
     </p>
   );
@@ -110,7 +110,7 @@ export function Eyebrow({ children }: { children: ReactNode }) {
 }
 
 const TILE: Record<string, string> = {
-  brand: "bg-brand-100 text-brand-600",
+  brand: "bg-brand-50 text-brand-600",
   ok: "bg-moss-bg text-moss",
   warn: "bg-ochre-bg text-ochre",
   danger: "bg-verm-bg text-verm",

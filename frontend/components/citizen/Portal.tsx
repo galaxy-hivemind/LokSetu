@@ -47,7 +47,7 @@ export function CitizenPortal({ initialTab = "new" }: { initialTab?: "new" | "tr
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`slow rounded-full px-5 py-2 ${tab === id ? "bg-brand-600 text-white shadow-[0_8px_18px_-8px_rgba(36,71,201,0.9)]" : "text-muted hover:text-ink"}`}
+              className={`slow rounded-full px-5 py-2 ${tab === id ? "bg-brand-600 text-white shadow-[0_8px_18px_-8px_rgba(18,26,71,0.9)]" : "text-muted hover:text-ink"}`}
             >
               {label}
             </button>

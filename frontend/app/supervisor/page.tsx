@@ -96,11 +96,11 @@ function SupervisorDashboard() {
   const byStatus = summary?.by_status ?? {};
   const sum = (...k: string[]) => k.reduce((a, x) => a + (byStatus[x] ?? 0), 0);
   const slices = [
-    { label: "In progress", value: sum("SUBMITTED", "ROUTED", "IN_PROGRESS"), color: "#3d63e8" },
-    { label: "Needs a person", value: sum("HUMAN_REVIEW"), color: "#e8890c" },
-    { label: "Awaiting citizen", value: sum("RESOLVED_PENDING_CONFIRMATION"), color: "#7c6df0" },
-    { label: "Reopened", value: sum("REOPENED"), color: "#d93a3f" },
-    { label: "Closed", value: sum("CLOSED", "REJECTED"), color: "#14b57a" },
+    { label: "In progress", value: sum("SUBMITTED", "ROUTED", "IN_PROGRESS"), color: "#26348a" },
+    { label: "Needs a person", value: sum("HUMAN_REVIEW"), color: "#e0a21b" },
+    { label: "Awaiting citizen", value: sum("RESOLVED_PENDING_CONFIRMATION"), color: "#5a4a8a" },
+    { label: "Reopened", value: sum("REOPENED"), color: "#b8391f" },
+    { label: "Closed", value: sum("CLOSED", "REJECTED"), color: "#2f6b45" },
   ];
   const repeated = alerts.find((a) => a.kind === "RECURRENCE");
   const error = actionError ?? loadError;
@@ -172,8 +172,8 @@ function SupervisorDashboard() {
             <LineChart
               labels={week.labels}
               series={[
-                { label: "Received", color: "#3d63e8", values: week.received },
-                { label: "Closed", color: "#14b57a", values: week.closed },
+                { label: "Received", color: "#26348a", values: week.received },
+                { label: "Closed", color: "#2f6b45", values: week.closed },
               ]}
             />
           </div>
