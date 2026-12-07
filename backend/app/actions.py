@@ -206,16 +206,19 @@ def update_status(
     )
     db.commit()
     if target == Status.RESOLVED_PENDING_CONFIRMATION:
-        _call_back(db, g)
+        _call_back(db, g, "WORK_DONE")
+    elif target == Status.CLOSED and ctx.actor != Actor.AI_SYSTEM and not g.citizen_confirmed:
+        # An officer closed it without the citizen's word: ring them so they can still object.
+        _call_back(db, g, "CLOSED")
     return g
 
 
-def _call_back(db: Session, g: Grievance) -> None:
-    """Work finished: phone the citizen if they filed by phone. Never undoes the status change."""
+def _call_back(db: Session, g: Grievance, purpose: str) -> None:
+    """Phone the citizen if they filed by phone. Never undoes the status change."""
     from app import callbacks  # imported here: callbacks is optional to everything else
 
     try:
-        callbacks.work_done(db, g)
+        callbacks.call_citizen(db, g, purpose)
     except Exception:
         db.rollback()
         log.exception("Call-back for %s could not be queued", g.ref_no)
@@ -275,7 +278,7 @@ def auto_resolve(db: Session, g: Grievance, department_note: str | None = None) 
         ctx,
     )
     db.commit()
-    _call_back(db, g)
+    _call_back(db, g, "WORK_DONE")
     return g
 
 
@@ -283,9 +286,19 @@ def auto_resolve(db: Session, g: Grievance, department_note: str | None = None) 
 def citizen_confirm(
     db: Session, g: Grievance, note: str | None, citizen_id: str | None
 ) -> Grievance:
+    ctx = ActorContext(actor=Actor.CITIZEN, actor_id=citizen_id)
+    if g.status == Status.CLOSED and not g.citizen_confirmed:
+        # An officer already closed it; the citizen agrees. Recorded, nothing else changes.
+        before = _snapshot(g)
+        g.citizen_confirmed = True
+        audit.record(
+            db, ctx, "citizen_confirm", g.id, before=before, after={**_snapshot(g), "note": note}
+        )
+        db.commit()
+        score(g.trace_id, "citizen-confirmed-resolution", 1, "BOOLEAN")
+        return g
     if g.status != Status.RESOLVED_PENDING_CONFIRMATION:
         raise ValueError("Only a case marked resolved can be confirmed")
-    ctx = ActorContext(actor=Actor.CITIZEN, actor_id=citizen_id)
     before = _snapshot(g)
     g.citizen_confirmed = True
     auto = is_auto_resolvable(g)

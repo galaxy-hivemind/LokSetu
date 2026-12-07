@@ -20,6 +20,7 @@ def sim(monkeypatch):
     monkeypatch.setattr(s, "public_api_url", None)
     monkeypatch.setattr(s, "sarvam_api_key", "test-key")
     monkeypatch.setattr(s, "public_rate_limit_per_minute", 0)
+    monkeypatch.setattr(s, "phone_calls_per_hour", 1000)  # these tests all dial from one phone
 
 
 def _flat(items):
@@ -229,3 +230,85 @@ def test_short_number_still_needs_the_right_code(make_grievance, anon):
     g = make_grievance()
     tail = g["ref_no"].rsplit("-", 1)[-1]
     assert anon.get(f"/grievances/{tail}/timeline", params={"code": "WRONG1"}).status_code == 404
+
+
+def _officer_closes(ref_no: str) -> None:
+    from app import actions
+    from app.models import Actor, Status
+    from app.schemas import ActorContext
+
+    officer = ActorContext(actor=Actor.HUMAN_OFFICER, actor_id="test-officer")
+    with SessionLocal() as db:
+        g = db.scalar(select(Grievance).where(Grievance.ref_no == ref_no))
+        g.status = Status.IN_PROGRESS
+        db.commit()
+        actions.update_status(db, g, Status.CLOSED, officer, "Closed by the officer")
+
+
+def test_officer_closing_directly_also_rings_and_1_records_agreement(anon, monkeypatch):
+    from app.models import AuditLog, Status
+
+    ref = _file_by_phone(anon, monkeypatch)
+    _officer_closes(ref)
+    call = _ring(anon)
+    assert call and call["ref_no"] == ref and call["purpose"] == "CLOSED"
+    out = anon.post("/telephony/sim/answer", data={"call_id": call["id"], "device": DEVICE}).json()
+    assert "closed it as resolved" in said(out).lower()
+    out = step(anon, out["call_sid"], "/telephony/feedback", digits="1", device=DEVICE)
+    assert "stays closed" in said(out).lower()
+    with SessionLocal() as db:
+        g = db.scalar(select(Grievance).where(Grievance.ref_no == ref))
+        assert g.status == Status.CLOSED and g.citizen_confirmed
+        entry = db.scalar(
+            select(AuditLog).where(
+                AuditLog.grievance_id == g.id, AuditLog.action == "phone_callback"
+            )
+        )
+    assert entry.after["purpose"] == "CLOSED" and entry.actor == "AI_SYSTEM"
+
+
+def test_key_2_after_an_officer_closed_it_reopens(anon, monkeypatch):
+    from app.models import Status
+
+    ref = _file_by_phone(anon, monkeypatch)
+    _officer_closes(ref)
+    call = _ring(anon)
+    out = anon.post("/telephony/sim/answer", data={"call_id": call["id"], "device": DEVICE}).json()
+    step(anon, out["call_sid"], "/telephony/feedback", digits="2", device=DEVICE)
+    with SessionLocal() as db:
+        g = db.scalar(select(Grievance).where(Grievance.ref_no == ref))
+    assert g.status == Status.REOPENED
+
+
+def test_closing_after_the_work_done_call_replaces_it(anon, monkeypatch):
+    from app import actions
+    from app.models import Actor, Status
+    from app.schemas import ActorContext
+
+    ref = _file_by_phone(anon, monkeypatch)
+    _mark_work_done(ref)
+    first = _ring(anon)
+    with SessionLocal() as db:
+        g = db.scalar(select(Grievance).where(Grievance.ref_no == ref))
+        officer = ActorContext(actor=Actor.HUMAN_OFFICER, actor_id="test-officer")
+        actions.update_status(db, g, Status.CLOSED, officer, "Closing")
+    second = _ring(anon)
+    assert second["purpose"] == "CLOSED" and second["id"] != first["id"]
+
+
+def test_no_close_call_once_the_citizen_has_confirmed(anon, monkeypatch):
+    from app.models import OutboundCall
+
+    ref = _file_by_phone(anon, monkeypatch)
+    _mark_work_done(ref)
+    call = _ring(anon)
+    out = anon.post("/telephony/sim/answer", data={"call_id": call["id"], "device": DEVICE}).json()
+    step(anon, out["call_sid"], "/telephony/feedback", digits="1", device=DEVICE)
+    assert (_ring(anon) or {}).get("ref_no") != ref  # nothing more about this complaint
+    with SessionLocal() as db:
+        g = db.scalar(select(Grievance).where(Grievance.ref_no == ref))
+        purposes = [
+            c.purpose
+            for c in db.scalars(select(OutboundCall).where(OutboundCall.grievance_id == g.id))
+        ]
+    assert purposes == ["WORK_DONE"]

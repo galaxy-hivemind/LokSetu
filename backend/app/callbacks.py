@@ -1,9 +1,11 @@
-"""Calling the citizen back when the work on their phone complaint is finished.
+"""Calling the citizen back when the work on their phone complaint is finished, or it is closed.
 
 Someone who filed by phone may have no internet and no app, so a WhatsApp-style notification can
 miss them. When the department marks the work done, LokSetu rings them, says so in their language
 and asks them to press 1 (solved) or 2 (not solved). Their answer goes through the same
 confirm/dispute path as the website: 1 lets the case close, 2 reopens and escalates it.
+If an officer closes the case directly, without asking the citizen first, LokSetu also calls:
+1 records that the citizen agrees, 2 reopens and escalates it.
 
 How the call reaches them
 - A real phone line (Twilio with TWILIO_PHONE_NUMBER set) and a real caller number: the call is
@@ -31,6 +33,8 @@ log = logging.getLogger(__name__)
 CALLBACK_MODEL = "phone-callback-v1"
 TWILIO_CALLS = "https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json"
 WAITING = ("PENDING", "PLACED")
+# What each kind of call is about, and the case status it needs when answered.
+PURPOSES = {"WORK_DONE": "RESOLVED_PENDING_CONFIRMATION", "CLOSED": "CLOSED"}
 
 
 def _caller_hash(db: Session, g: Grievance) -> str | None:
@@ -76,8 +80,10 @@ def _place_real_call(oc: OutboundCall, g: Grievance) -> str | None:
 
 
 @observe(name="phone-callback", as_type="tool", capture_input=False, capture_output=False)
-def work_done(db: Session, g: Grievance) -> OutboundCall | None:
-    """The case now waits for the citizen's confirmation: call them if they filed by phone."""
+def call_citizen(db: Session, g: Grievance, purpose: str = "WORK_DONE") -> OutboundCall | None:
+    """Work finished (WORK_DONE) or case closed by an officer (CLOSED): call a phone complainant."""
+    if purpose not in PURPOSES:
+        raise ValueError(f"Unknown call purpose {purpose}")
     if g.channel != "phone":
         return None
     who = _caller_hash(db, g)
@@ -89,7 +95,7 @@ def work_done(db: Session, g: Grievance) -> OutboundCall | None:
         )
     ):
         old.status = "SUPERSEDED"
-    oc = OutboundCall(grievance_id=g.id, caller_hash=who)
+    oc = OutboundCall(grievance_id=g.id, caller_hash=who, purpose=purpose)
     db.add(oc)
     db.flush()
     placed = _place_real_call(oc, g)
@@ -104,13 +110,18 @@ def work_done(db: Session, g: Grievance) -> OutboundCall | None:
             actor=Actor.AI_SYSTEM,
             model=CALLBACK_MODEL,
             confidence=1.0,
-            reasoning="The work was marked finished and this complaint came in by phone, so the "
-            "citizen is called to say so and asked to press 1 if solved or 2 if not. "
-            "The case closes only on their own confirmation.",
+            reasoning=(
+                "The work was marked finished and this complaint came in by phone, so the "
+                "citizen is called to say so and asked to press 1 if solved or 2 if not. "
+                "The case closes only on their own confirmation."
+                if purpose == "WORK_DONE"
+                else "An officer closed this phone complaint without the citizen's confirmation, "
+                "so the citizen is called to say so. Pressing 2 reopens and escalates it."
+            ),
         ),
         "phone_callback",
         g.id,
-        after={"call_id": oc.id, "via": via, "status": oc.status},
+        after={"call_id": oc.id, "purpose": purpose, "via": via, "status": oc.status},
     )
     db.commit()
     return oc

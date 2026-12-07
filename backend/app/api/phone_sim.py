@@ -140,6 +140,7 @@ def incoming(
         "call": {
             "id": oc.id,
             "ref_no": g.ref_no if g else "",
+            "purpose": oc.purpose,
             "department": dept.department_name if dept else "",
         }
     }

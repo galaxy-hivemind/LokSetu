@@ -435,8 +435,9 @@ def _feedback(db: Session, p: dict[str, str]) -> Response:
         return _end(sess, T.P["problem"][lg], db, thanks=False)
     try:
         if digit == "1":
+            already_closed = g.status == Status.CLOSED
             actions.citizen_confirm(db, g, "Confirmed by phone", None)
-            msg = T.P["confirmed"][lg]
+            msg = T.P["closed_thanks" if already_closed else "confirmed"][lg]
         else:
             actions.citizen_dispute(db, g, "Disputed by phone", None)
             msg = T.P["disputed"][lg]
@@ -460,11 +461,13 @@ def _callback(db: Session, p: dict[str, str], call_id: int) -> Response:
     oc = db.get(OutboundCall, call_id)
     g = db.get(Grievance, oc.grievance_id) if oc else None
     sid = p.get("CallSid", "")
+    from app.callbacks import PURPOSES
+
     if (
         not sid
         or g is None
         or oc.status not in ("PENDING", "PLACED")
-        or g.status != Status.RESOLVED_PENDING_CONFIRMATION
+        or str(g.status) != PURPOSES.get(oc.purpose)
     ):
         return T.twiml(hangup=True)
     lg = g.language if g.language in ("en", "hi", "mr") else "en"
@@ -477,9 +480,8 @@ def _callback(db: Session, p: dict[str, str], call_id: int) -> Response:
     db.commit()
     dept = db.get(Department, g.department_id)
     ref = T.digits_spoken(g.ref_no.rsplit("-", 1)[-1])
-    return _render(
-        sess, T.P["work_done"][lg].format(ref=ref, dept=dept.department_name if dept else "")
-    )
+    key = "case_closed" if oc.purpose == "CLOSED" else "work_done"
+    return _render(sess, T.P[key][lg].format(ref=ref, dept=dept.department_name if dept else ""))
 
 
 # ---------------------------------------------------------------- speech for the provider to play

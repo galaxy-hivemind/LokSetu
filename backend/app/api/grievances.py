@@ -173,6 +173,8 @@ def _event_label(entry: AuditLog, db: Session) -> str | None:
         case "auto_close":
             return "Closed after you confirmed it is solved"
         case "phone_callback":
+            if after.get("purpose") == "CLOSED":
+                return "LokSetu called you to say the case was closed"
             return "LokSetu called you to ask whether the work is finished"
         case "citizen_confirm":
             return "You confirmed the resolution"

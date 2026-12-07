@@ -22,6 +22,8 @@ interface IncomingCall {
   id: number;
   ref_no: string;
   department: string;
+  /** WORK_DONE: the department says the work is finished. CLOSED: an officer closed the case. */
+  purpose: "WORK_DONE" | "CLOSED";
 }
 
 type Phase = "idle" | "dialling" | "listening" | "keys" | "recording" | "working" | "ended";
@@ -418,7 +420,7 @@ export function PhoneSim() {
             "Press 1 to file a complaint, then describe the problem in your language. Press # when you finish, or just stop talking.",
             "Listen to what the assistant understood. Press 1 to submit, or 2 to say it again.",
             "Write down the complaint number and secret code it reads out. Press 2 at the first menu to check on a complaint later.",
-            "Keep this page open. When an officer marks the work finished, LokSetu calls this phone back: answer, then press 1 if the problem is solved or 2 if it is not.",
+            "Keep this page open. When an officer marks the work finished or closes the case, LokSetu calls this phone back: answer, then press 1 if the problem is solved or 2 if it is not.",
           ].map((t, i) => (
             <li key={i} className="flex gap-3">
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-600 text-[12px] font-bold text-white">{i + 1}</span>
@@ -443,7 +445,8 @@ export function PhoneSim() {
                 <p className="mt-3 text-[15px] font-bold">Incoming call · LokSetu</p>
                 <p className="mt-2 min-h-[96px] text-[14px] leading-snug text-muted">
                   About your complaint <span className="mono font-semibold text-ink">{ringing.ref_no}</span>
-                  {ringing.department ? ` with ${ringing.department}` : ""}. The department says the work is finished.
+                  {ringing.department ? ` with ${ringing.department}` : ""}.{" "}
+                  {ringing.purpose === "CLOSED" ? "The officer has closed it as resolved." : "The department says the work is finished."}
                 </p>
               </div>
             ) : (

@@ -32,10 +32,12 @@ from app.models import (  # noqa: E402
     Actor,
     Alert,
     AuditLog,
+    CallSession,
     Category,
     Grievance,
     Incident,
     NotificationOutbox,
+    OutboundCall,
     Status,
     WebhookEvent,
     as_utc,
@@ -300,6 +302,9 @@ def reset(db: Session) -> dict:
         ("notifications", NotificationOutbox),
         ("alerts", Alert),
         ("audit_entries", AuditLog),
+        # Phone calls point at complaints (and complaint numbers restart after a reset).
+        ("outbound_calls", OutboundCall),
+        ("call_sessions", CallSession),
     ):
         counts[name] = db.execute(delete(model)).rowcount
     db.execute(update(Grievance).values(incident_id=None))

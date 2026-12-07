@@ -271,6 +271,19 @@ P = {
         "mr": "नमस्कार, लोकसेतू मधून बोलत आहोत. {dept} कडे नोंदवलेल्या तुमच्या तक्रार क्रमांक {ref} "
         "बद्दल. विभागाच्या म्हणण्यानुसार काम पूर्ण झाले आहे.",
     },
+    "case_closed": {
+        "en": "Namaskar, this is LokSetu calling about your complaint number {ref} "
+        "with {dept}. The officer has closed it as resolved.",
+        "hi": "नमस्कार, लोकसेतू से बोल रहे हैं। {dept} में दर्ज आपकी शिकायत क्रमांक {ref} के बारे में। "
+        "अधिकारी ने इसे हल मानकर बंद कर दिया है।",
+        "mr": "नमस्कार, लोकसेतू मधून बोलत आहोत. {dept} कडे नोंदवलेल्या तुमच्या तक्रार क्रमांक {ref} "
+        "बद्दल. अधिकाऱ्यांनी ती सुटली म्हणून बंद केली आहे.",
+    },
+    "closed_thanks": {
+        "en": "Thank you for confirming. Your complaint stays closed.",
+        "hi": "पुष्टि करने के लिए धन्यवाद। आपकी शिकायत बंद ही रहेगी।",
+        "mr": "खात्री केल्याबद्दल धन्यवाद. तुमची तक्रार बंदच राहील.",
+    },
     "confirmed": {
         "en": "Thank you. We have closed your complaint.",
         "hi": "धन्यवाद। हमने आपकी शिकायत बंद कर दी है।",
