@@ -1,6 +1,8 @@
 <div align="center">
 
-# LokSetu · लोकसेतू
+<a href="https://loksetu-lime.vercel.app"><img src="docs/brand/loksetu-card.png" alt="LokSetu: every complaint deserves an answer. Nanded district grievance desk." width="100%"></a>
+
+<h1><img src="docs/brand/loksetu-mark.svg" alt="" width="44" align="top"> LokSetu · लोकसेतू</h1>
 
 **A bridge between the people of Nanded district and their administration.**
 File a complaint by typing, speaking or simply phoning in Marathi, Hindi or English. AI agents route it, watch the deadline and keep the citizen informed. A person decides every sensitive case.
@@ -207,6 +209,17 @@ flowchart LR
     J -->|1| K["Closed"]
     J -->|2| L["Reopened + escalated"]
 ```
+
+<details>
+<summary><b>About the name and the mark</b></summary>
+
+<img src="docs/brand/loksetu-mark.svg" alt="The LokSetu mark" width="96" align="right">
+
+**LokSetu (लोकसेतू)** means *the people's bridge*: *lok* (people) and *setu* (bridge).
+
+The mark is a setu over the **Godavari**, the river that runs through Nanded, held inside a **speech bubble**: a citizen's voice carried across to the administration. The arch is *haldi* yellow, the deck is paper white, and the badge is LokSetu indigo. In the wordmark, **Lok** is set in ink and **Setu** in indigo.
+
+</details>
 
 Every step is a traced node, and every AI action is written to the audit log as `{actor: AI_SYSTEM, model, confidence, reasoning, policy_rule}`.
 

@@ -175,14 +175,27 @@ export const Camera = ({ size = 20 }: { size?: number }) => (
   </svg>
 );
 
-/** The LokSetu mark: a setu (bridge) of two arches on an indigo seal, with the citizen as a haldi dot. */
-export const Logo = ({ size = 40 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden>
-    <rect x="2" y="2" width="44" height="44" rx="9" fill="#26348a" />
-    <rect x="5" y="5" width="38" height="38" rx="6.5" stroke="#fffcf5" strokeOpacity="0.28" />
-    <path d="M10 34c0-7.2 4.6-12 10.5-12S31 26.8 31 34" stroke="#fffcf5" strokeWidth="3" strokeLinecap="round" />
-    <path d="M21 34c0-5.4 3.6-9 7.7-9S36.5 28.6 36.5 34" stroke="#fffcf5" strokeWidth="3" strokeLinecap="round" strokeOpacity="0.7" />
-    <path d="M8.5 34.5h31" stroke="#fffcf5" strokeWidth="2.4" strokeLinecap="round" />
-    <circle cx="20.5" cy="14.5" r="3.6" fill="#e0a21b" />
+/**
+ * The LokSetu mark. A setu (bridge) over the Godavari, which runs through Nanded, held inside a
+ * speech bubble: a citizen's voice carried across to the administration. Haldi arch, paper deck,
+ * river in a light indigo. `onDark` adds a fine rim so the badge holds its edge on navy.
+ */
+export const Logo = ({ size = 40, onDark = false, title }: { size?: number; onDark?: boolean; title?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 64 64" fill="none" role={title ? "img" : undefined} aria-hidden={title ? undefined : true}>
+    {title && <title>{title}</title>}
+    <path d={MARK.badge} fill="#26348a" stroke={onDark ? "#fffcf5" : "none"} strokeOpacity="0.3" strokeWidth="1.5" />
+    <path d={MARK.arch} stroke="#e0a21b" strokeWidth="4.6" strokeLinecap="round" />
+    <path d={MARK.deck} stroke="#fffcf5" strokeWidth="4.2" strokeLinecap="round" />
+    <path d={MARK.hangers} stroke="#fffcf5" strokeWidth="2.8" strokeLinecap="round" />
+    <path d={MARK.river} stroke="#9fb0ea" strokeWidth="2.6" strokeLinecap="round" />
   </svg>
 );
+
+/** The mark's paths, shared with the favicon, the app icon and the link-preview card. */
+export const MARK = {
+  badge: "M14 2h36a12 12 0 0 1 12 12v32a12 12 0 0 1-12 12H24l-12 6v-6.6A12 12 0 0 1 2 46V14A12 12 0 0 1 14 2z",
+  arch: "M10.5 40.5C16 23 24 15.5 32 15.5S48 23 53.5 40.5",
+  deck: "M8 40.5h48",
+  hangers: "M21 40.5V26.5M32 40.5V20M43 40.5V26.5",
+  river: "M15 49c3.4-2 6.8-2 10.2 0s6.8 2 10.2 0 6.8-2 10.2 0 5 1.4 6.4.6",
+};

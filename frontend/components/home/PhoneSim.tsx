@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, API_URL } from "@/lib/api";
-import { Phone } from "@/components/icons";
+import { Logo, Phone } from "@/components/icons";
 import { ErrorNote } from "@/components/ui";
 
 /** What the phone line tells the page to do next (the server turns its call script into this). */
@@ -437,7 +437,9 @@ export function PhoneSim() {
         <div className="rounded-[40px] border-[6px] border-ink bg-ink p-4 shadow-[0_30px_60px_-30px_rgba(31,27,22,0.6)]">
           <div className="rounded-[26px] bg-canvas p-4" aria-live="polite">
             <div className="flex items-baseline justify-between text-[12px] text-muted">
-              <span>LokSetu helpline</span>
+              <span className="flex items-center gap-1.5">
+                <Logo size={15} /> LokSetu helpline
+              </span>
               <span>{live ? mm : ""}</span>
             </div>
             {ringing && !live ? (

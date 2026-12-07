@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { Grid, Help, Home, Info, List, Logo, Logout, Search, Shield } from "@/components/icons";
+import { Wordmark } from "@/components/Brand";
 
 type Item = { href: string; label: string; icon: React.ReactNode; match?: (p: string) => boolean };
 
@@ -86,12 +87,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const brand = (
     <Link href="/" className="flex items-center gap-3">
-      <Logo size={dark ? 38 : 44} />
+      <Logo size={dark ? 40 : 46} onDark={dark} title="LokSetu" />
       <span className="leading-tight">
-        <span className={`display block text-[24px] ${dark ? "text-white" : "text-ink"}`}>
-          LokSetu <span className={`hidden text-[17px] sm:inline ${dark ? "text-white/50" : "text-muted"}`}>लोकसेतू</span>
-        </span>
-        <span className={`hidden text-[12px] font-medium sm:block ${dark ? "text-white/55" : "text-muted"}`}>
+        <Wordmark size={24} dark={dark} />
+        <span className={`mt-1 hidden text-[12px] font-medium sm:block ${dark ? "text-white/55" : "text-muted"}`}>
           {PORTAL_LABEL[area]}
         </span>
       </span>
@@ -197,6 +196,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <main>{children}</main>
         <footer className="px-6 pb-8 pt-12 sm:px-10">
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-strong pt-5 text-[13px] text-muted">
+            <span className="flex items-center gap-2.5">
+              <Logo size={26} />
+              <Wordmark size={17} devanagari={false} />
+            </span>
             <p className="display text-[15px] text-ink/80">लोकसेतू · लोक आणि प्रशासन यांच्यातील पूल</p>
           </div>
         </footer>

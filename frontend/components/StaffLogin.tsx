@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Arrow, Logo } from "@/components/icons";
+import { Arrow } from "@/components/icons";
+import { Lockup } from "@/components/Brand";
 import { Button, ErrorNote, inputCls } from "@/components/ui";
 import { OfficerDemoPanel, SupervisorDemoPanel, useDemoAccounts } from "@/components/DemoSignIn";
 import { useAuth } from "@/lib/auth";
@@ -77,7 +78,7 @@ export function StaffLogin({ portal }: { portal: "officer" | "supervisor" }) {
       }
     >
       <div className="card rise p-8 sm:p-10">
-        <Logo size={52} />
+        <Lockup size={52} tagline="Staff entrance · कर्मचारी प्रवेश" />
         <p className="label mt-6">{c.eyebrow}</p>
         <h1 className="display mt-1 text-[clamp(2rem,6vw,2.6rem)]">{c.title}</h1>
         <p className="mt-3 text-[14px] text-muted">{c.body}</p>
