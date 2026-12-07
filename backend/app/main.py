@@ -35,6 +35,18 @@ def _embed_in_background() -> None:
         log.exception("Embedding history failed; it will resume on the next start")
 
 
+def _add_categories() -> None:
+    """LokSetu's added categories, on every start (even with AUTO_SEED off, as on Vercel)."""
+    from app.seed import is_seeded, load_category_additions
+
+    try:
+        with SessionLocal() as db:
+            if is_seeded(db):  # their departments must exist first
+                log.info("Category additions: %d", load_category_additions(db))
+    except Exception:
+        log.exception("Could not add LokSetu's extra categories")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
@@ -42,13 +54,11 @@ async def lifespan(_: FastAPI):
     settings = get_settings()
     if settings.auto_seed:
         from app.accounts import ensure_demo_users
-        from app.seed import is_seeded, load_category_additions, seed
+        from app.seed import is_seeded, seed
 
         with SessionLocal() as db:
             if not is_seeded(db):
                 log.info("Seeding from %s: %s", settings.data_dir, seed(db))
-            else:
-                load_category_additions(db)  # an older database gets the newer categories
             ensure_demo_users(db)
             # Real embeddings are rate limited on free API tiers, so finish them in the background.
             if settings.resolved_embedding_provider == "hash":
@@ -57,6 +67,7 @@ async def lifespan(_: FastAPI):
                 threading.Thread(
                     target=_embed_in_background, name="embed-history", daemon=True
                 ).start()
+    _add_categories()
     start_scheduler()
     yield
     stop_scheduler()
