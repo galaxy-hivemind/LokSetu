@@ -33,6 +33,7 @@ from app.agents.schemas import (
     SubmitOut,
     Suggestion,
 )
+from app.config import get_settings
 from app.models import Actor, Category, Department, Grievance, as_utc
 from app.observability import (
     annotate,
@@ -48,6 +49,10 @@ from app.schemas import ActorContext, GrievanceCreate, GrievanceOut
 from app.vector_search import Match, search_similar
 
 FALLBACK_CATEGORY = "C028"  # "Complaint routed to wrong department": used when nothing matches
+# LokSetu's "problem not covered by any listed category" (see app/data/category_additions.csv).
+UNLISTED_CATEGORY = "X007"
+# A category that only nearly fits is never confident enough to skip a person (P4 in the gate).
+UNSURE_FIT_CAP = 0.5
 RULES_MODEL = "rules-knn-v1"
 
 
@@ -124,11 +129,22 @@ def _classify(db: Session, text: str, matches: list[Match]) -> Suggestion:
         result = llm.classify(
             text, list(valid.values()), [e.model_dump() for e in _evidence(matches)]
         )
+    fit = "exact"
     if result and result.category_id in valid:
         top, conf = result.category_id, result.confidence
         runner = result.runner_up_category_id if result.runner_up_category_id in valid else None
         runner_conf = result.runner_up_confidence if runner else 0.0
-        rationale, method = result.rationale, llm.name
+        rationale, method, fit = result.rationale, llm.name, result.fit
+        if fit != "exact":
+            if fit == "none" and not valid[top].sensitive and UNLISTED_CATEGORY in valid:
+                runner, runner_conf = top, conf
+                top = UNLISTED_CATEGORY
+            # Not a true match: never confident enough to route without a person.
+            conf = min(conf, UNSURE_FIT_CAP)
+            rationale = (
+                f"{rationale} No listed category names this exact problem "
+                f"({fit} fit), so an officer confirms the category."
+            )
     else:
         # Offline fallback. If the text carries a safety signal, vote among sensitive cases only,
         # so a harassment complaint is not filed under a routine category.
@@ -139,6 +155,16 @@ def _classify(db: Session, text: str, matches: list[Match]) -> Suggestion:
         if top not in valid:
             top = FALLBACK_CATEGORY
         method = "knn-evidence"
+        added = None if pool is not matches else T.added_category(text)
+        if added in valid:
+            # Past cases only know the original categories; plain words name a newer one.
+            runner, runner_conf = top, conf
+            top, conf = added, min(conf, UNSURE_FIT_CAP)
+            rationale = f"Offline keyword match for {valid[added].subcategory}. {rationale}"
+        elif conf < get_settings().confidence_threshold:
+            # A weak vote cannot tell whether the category really names this problem: say back
+            # the citizen's own words, and the gate sends it to a person (confidence < threshold).
+            fit = "partial"
     cat = valid[top]
     return Suggestion(
         category_id=top,
@@ -149,6 +175,7 @@ def _classify(db: Session, text: str, matches: list[Match]) -> Suggestion:
         runner_up_confidence=round(runner_conf, 3),
         rationale=rationale,
         method=method,
+        fit=fit,
     )
 
 
@@ -259,9 +286,19 @@ def respond_node(state: _State, config: RunnableConfig) -> dict:
         annotate(input={"missing": draft.missing_details}, output={"reply": reply, "ready": False})
         return {"reply": reply, "ready": False}
     place = ", ".join(p for p in (draft.locality, draft.taluka) if p)
-    reply = T.CONFIRM[lg].format(
-        category=f"{sug.category} / {sug.subcategory}", place=place, urgency=draft.urgency
-    )
+    if sug.fit != "exact":
+        # Say back what the citizen said, not the nearest label (which would be wrong).
+        cat = _db(config).get(Category, sug.category_id)
+        reply = T.CONFIRM_UNLISTED[lg].format(
+            problem=(draft.summary or draft.description)[:160].rstrip(". "),
+            dept=cat.responsible_department if cat else "",
+            place=place,
+            urgency=draft.urgency,
+        )
+    else:
+        reply = T.CONFIRM[lg].format(
+            category=f"{sug.category} / {sug.subcategory}", place=place, urgency=draft.urgency
+        )
     annotate(input={"missing": draft.missing_details}, output={"reply": reply, "ready": True})
     return {"reply": reply, "ready": True}
 

@@ -36,6 +36,12 @@ class LLMClassification(BaseModel):
     runner_up_category_id: str | None
     runner_up_confidence: float = Field(ge=0, le=1)
     rationale: str = Field(description="Why this category, citing similar cases if they helped")
+    fit: Literal["exact", "partial", "none"] = Field(
+        default="exact",
+        description="exact: the category names this very problem. partial: same department, "
+        "but a different problem (a power cut at home is not a broken streetlight). "
+        "none: no category is about this problem.",
+    )
 
 
 class ImageVerdict(BaseModel):
@@ -64,6 +70,7 @@ _GUARD = (
 
 class GeminiLLM:
     COOLDOWN_SECONDS = 60  # skip a model that just failed so citizens do not wait on it again
+    RETRY_PAUSE_SECONDS = 2.0
 
     def __init__(self, api_key: str, model: str, fallbacks: list[str] | None = None):
         from google import genai
@@ -111,6 +118,14 @@ class GeminiLLM:
             "Similar past cases are supporting evidence only; do not copy their category blindly. "
             "Give an honest confidence between 0 and 1: use below 0.6 when the complaint is "
             "vague, mixes topics, or could fit a sensitive category. Always name the runner-up.\n"
+            "Do not force a fit. Real complaints are often not in the list: a power cut at home "
+            "is NOT 'streetlight not working', no water from a borewell is NOT 'pipeline "
+            "leakage'. Read what is actually wrong, who is affected (a household, a street, "
+            "a village) and for how long. If no subcategory names this problem, say fit 'partial' "
+            "(same department, different problem) or 'none' (nothing related), and pick "
+            "the problem-not-listed category when it is 'none'. Never use fit to downgrade "
+            "a safety, harassment or child-protection complaint: those keep their sensitive "
+            "category.\n"
             f"Category Master:\n{catalogue}\n\nSimilar past cases:\n{cases or '(none)'}\n\n"
             f"<complaint>\n{text}\n</complaint>"
         )
@@ -156,6 +171,15 @@ class GeminiLLM:
             ok, parsed = self._attempt(model, name, prompt, schema, complaint, parts)
             if ok:
                 self.last_model = model
+                return parsed
+        # Every model failed, usually a short "overloaded" spike. One more try after a pause
+        # beats a worse offline answer.
+        if self.models:
+            time.sleep(self.RETRY_PAUSE_SECONDS)
+            ok, parsed = self._attempt(self.models[0], name, prompt, schema, complaint, parts)
+            if ok:
+                self._down_until.pop(self.models[0], None)
+                self.last_model = self.models[0]
                 return parsed
         return None
 

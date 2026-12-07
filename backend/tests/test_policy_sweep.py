@@ -20,8 +20,10 @@ def all_categories() -> list[Category]:
         return list(rows)
 
 
-def test_master_has_all_thirty_categories(client):
-    assert len(all_categories()) == 30
+def test_master_has_all_thirty_categories_plus_loksetu_additions(client):
+    ids = [c.category_id for c in all_categories()]
+    assert len([i for i in ids if i.startswith("C")]) == 30  # the provided Category Master
+    assert len([i for i in ids if i.startswith("X")]) == 7  # app/data/category_additions.csv
 
 
 def test_gate_follows_master_flags_for_every_category(client):

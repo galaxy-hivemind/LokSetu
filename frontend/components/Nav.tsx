@@ -197,7 +197,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <main>{children}</main>
         <footer className="px-6 pb-8 pt-12 sm:px-10">
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-strong pt-5 text-[13px] text-muted">
-            <p>A HackFusion 4 prototype for Nanded district. All data is synthetic. AI output is a suggestion, never a verified fact.</p>
             <p className="display text-[15px] text-ink/80">लोकसेतू · लोक आणि प्रशासन यांच्यातील पूल</p>
           </div>
         </footer>

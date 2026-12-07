@@ -42,11 +42,13 @@ async def lifespan(_: FastAPI):
     settings = get_settings()
     if settings.auto_seed:
         from app.accounts import ensure_demo_users
-        from app.seed import is_seeded, seed
+        from app.seed import is_seeded, load_category_additions, seed
 
         with SessionLocal() as db:
             if not is_seeded(db):
                 log.info("Seeding from %s: %s", settings.data_dir, seed(db))
+            else:
+                load_category_additions(db)  # an older database gets the newer categories
             ensure_demo_users(db)
             # Real embeddings are rate limited on free API tiers, so finish them in the background.
             if settings.resolved_embedding_provider == "hash":

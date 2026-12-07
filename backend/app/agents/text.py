@@ -94,6 +94,73 @@ def safety_signal(text: str) -> bool:
     return any(t.startswith(_SAFETY_DEV_STEMS) for t in toks) or bool(set(toks) & {"चाकू", "बंदूक"})
 
 
+# Offline only (the LLM is down): plain words for LokSetu's added categories, which have no past
+# cases to vote with. English, Hindi and Marathi. The first match wins, so the order matters.
+_ADDED_WORDS = {
+    "X002": [
+        "low voltage",
+        "voltage",
+        "transformer",
+        "ट्रांसफार्मर",
+        "ट्रान्सफॉर्मर",
+        "रोहित्र",
+        "व्होल्टेज",
+        "वोल्टेज",
+    ],
+    "X003": [
+        "electricity bill",
+        "light bill",
+        "meter reading",
+        "बिजली बिल",
+        "बिजली का बिल",
+        "वीज बिल",
+        "लाईट बिल",
+    ],
+    "X001": [
+        "no electricity",
+        "no power",
+        "power cut",
+        "power outage",
+        "without power",
+        "without electricity",
+        "बिजली नहीं",
+        "बिजली गुल",
+        "बिजली नही",
+        "वीज नाही",
+        "वीज गेली",
+        "लाईट नाही",
+    ],
+    "X004": [
+        "hand pump",
+        "handpump",
+        "borewell",
+        "bore well",
+        "tube well",
+        "हैंडपंप",
+        "हातपंप",
+        "बोअरवेल",
+        "बोरवेल",
+    ],
+    "X005": [
+        "stray dog",
+        "stray dogs",
+        "stray cattle",
+        "dog bite",
+        "आवारा कुत्त",
+        "भटके कुत्र",
+        "कुत्रा चावला",
+    ],
+    "X006": ["mosquito", "dengue", "malaria", "मच्छर", "डेंगू", "मलेरिया", "डास"],
+}
+ADDED_CATEGORY_WORDS: list[tuple[str, re.Pattern]] = [
+    (cid, re.compile("|".join(map(re.escape, words)), re.I)) for cid, words in _ADDED_WORDS.items()
+]
+
+
+def added_category(text: str) -> str | None:
+    return next((cid for cid, rx in ADDED_CATEGORY_WORDS if rx.search(text)), None)
+
+
 _PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 _AADHAAR = re.compile(r"(?<!\d)\d{4}\s?\d{4}\s?\d{4}(?!\d)")
@@ -119,6 +186,18 @@ CONFIRM = {
     "hi": "कृपया अपनी शिकायत जांचें: {category}, स्थान: {place}। प्राथमिकता: {urgency}। "
     "जमा करने के लिए पुष्टि करें, या बताएं क्या बदलना है।",
     "mr": "कृपया तुमची तक्रार तपासा: {category}, ठिकाण: {place}. प्राधान्य: {urgency}. "
+    "सादर करण्यासाठी पुष्टी करा, किंवा काय बदलायचे ते सांगा.",
+}
+# The category only nearly fits: read back the citizen's own problem, not the nearest label.
+CONFIRM_UNLISTED = {
+    "en": "Please check your complaint: {problem}, in {place}. It will go to the {dept}, and an "
+    "officer will confirm the exact category. Urgency: {urgency}. "
+    "Confirm to submit, or tell me what to change.",
+    "hi": "कृपया अपनी शिकायत जांचें: {problem}, स्थान: {place}। यह {dept} को भेजी जाएगी और एक "
+    "अधिकारी सही श्रेणी तय करेंगे। प्राथमिकता: {urgency}। "
+    "जमा करने के लिए पुष्टि करें, या बताएं क्या बदलना है।",
+    "mr": "कृपया तुमची तक्रार तपासा: {problem}, ठिकाण: {place}. ती {dept} कडे पाठवली जाईल आणि "
+    "एक अधिकारी योग्य वर्ग ठरवतील. प्राधान्य: {urgency}. "
     "सादर करण्यासाठी पुष्टी करा, किंवा काय बदलायचे ते सांगा.",
 }
 REGISTERED = {

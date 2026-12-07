@@ -36,6 +36,9 @@ class Suggestion(BaseModel):
     runner_up_confidence: float = 0.0
     rationale: str
     method: str  # gemini-... | knn-evidence
+    # Does the category name this very problem? partial / none: the nearest one was used, so the
+    # confidence is capped (a person checks it) and the citizen hears their own words back.
+    fit: str = "exact"
 
 
 class Evidence(BaseModel):

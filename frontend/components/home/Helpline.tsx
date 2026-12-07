@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Arrow, Phone } from "@/components/icons";
+import { Arrow, Check, Phone } from "@/components/icons";
 
 /** The helpline number is public information, set at build time. Hidden until one is configured. */
 export const HELPLINE = process.env.NEXT_PUBLIC_HELPLINE_NUMBER;
@@ -89,14 +89,27 @@ export function PhoneLine() {
         <div>
           <p className="label !text-haldi">Phone line · फोन सेवा</p>
           <h2 id="phone-line-title" className="display mt-4 max-w-[18ch] text-[clamp(2.1rem,4.2vw,3.3rem)] text-white">
-            No smartphone? No internet? Just call.
+            No smartphone? Your voice still counts.
           </h2>
-          <p className="display mt-3 text-[22px] text-canvas/70">स्मार्टफोन नाही? फक्त फोन करा.</p>
-          <p className="mt-5 max-w-[56ch] text-[17px] leading-relaxed text-canvas/80">
-            A voice assistant answers in Marathi, Hindi or English, listens to the problem, reads back what it understood, and files the complaint. The caller hears a complaint number and a six-digit code to check on it later, from the same phone.
+          <p className="display mt-3 text-[22px] text-canvas/70">स्मार्टफोन नसला तरी, तुमचा आवाज महत्त्वाचा आहे.</p>
+          <p className="mt-5 max-w-[58ch] text-[17px] leading-relaxed text-canvas/80">
+            Many people who care most about their village do not carry a smartphone, or never learned to read and type on one. They should not be left out. With any ordinary phone, even an old keypad one, call and simply <span className="text-white">speak</span> about the problem in Marathi, Hindi or English.
+          </p>
+          <p className="mt-3 max-w-[58ch] text-[17px] leading-relaxed text-canvas/80">
+            The assistant listens, reads back what it understood, files the complaint and tells you a number to check on it. When the work is done, LokSetu calls you back.
           </p>
 
-          <ol className="mt-8 grid max-w-[560px] gap-3 sm:grid-cols-3">
+          <ul className="mt-6 flex max-w-[620px] flex-wrap gap-2 text-[13.5px]">
+            {["No reading or typing", "No internet, no app", "Any keypad phone", "We call you back"].map((t) => (
+              <li key={t} className="flex items-center gap-1.5 rounded-full border border-haldi/50 px-3 py-1 text-haldi">
+                <Check size={14} />
+                {t}
+              </li>
+            ))}
+          </ul>
+
+          <p className="label mt-8 !text-canvas/60">Press a key for your language</p>
+          <ol className="mt-3 grid max-w-[560px] gap-3 sm:grid-cols-3">
             {KEYS.map(([k, deva, en]) => (
               <li key={k} className="flex items-center gap-3 rounded-md border border-white/15 px-3 py-2.5">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-haldi text-[17px] font-bold text-ink">{k}</span>
@@ -127,7 +140,7 @@ export function PhoneLine() {
               {HELPLINE ? "Or try it in your browser" : "Try the phone line in your browser"} <Arrow size={16} />
             </Link>
           </div>
-          <p className="mt-4 text-[13px] text-canvas/55">Works on any phone. The recording is deleted once it is transcribed; only the text is kept.</p>
+          <p className="mt-4 text-[13px] text-canvas/55">Works on any phone, for anyone who can speak. The recording is deleted once it is transcribed; only the text is kept.</p>
         </div>
 
         <div className="mx-auto hidden h-[400px] w-[220px] rotate-[4deg] drop-shadow-[0_30px_40px_rgba(0,0,0,0.45)] lg:block">

@@ -1,6 +1,6 @@
 def test_health_reports_seeded_data(client):
     h = client.get("/health").json()
-    assert h["categories"] == 30
+    assert h["categories"] == 37  # 30 from the Category Master + 7 LokSetu additions
     assert h["history_cases"] == 800
     assert h["history_embedded"] == 800
     assert h["embedding_provider"] == "hash"

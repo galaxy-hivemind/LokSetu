@@ -68,8 +68,24 @@ def load_departments(db: Session, data_dir: Path) -> int:
     return len(rows)
 
 
+# Problems villagers report that the provided Category Master has no row for (a power cut at home
+# is not a streetlight). Same columns and the same policy flags, kept apart from the official file
+# and shipped with the code, so every deployment has them. Ids start with X to never clash.
+ADDITIONS_FILE = Path(__file__).parent / "data" / "category_additions.csv"
+
+
 def load_categories(db: Session, data_dir: Path) -> int:
-    rows = _read(data_dir / CATEGORY_FILE)
+    return _merge_categories(db, _read(data_dir / CATEGORY_FILE))
+
+
+def load_category_additions(db: Session) -> int:
+    """Add or update LokSetu's extra categories. Safe to run on every start."""
+    n = _merge_categories(db, _read(ADDITIONS_FILE))
+    db.commit()
+    return n
+
+
+def _merge_categories(db: Session, rows: list[dict]) -> int:
     for r in rows:
         db.merge(
             Category(
@@ -135,6 +151,7 @@ def seed(db: Session, data_dir: Path | None = None) -> dict[str, int]:
     counts = {"departments": load_departments(db, data_dir)}
     db.flush()
     counts["categories"] = load_categories(db, data_dir)
+    counts["category_additions"] = _merge_categories(db, _read(ADDITIONS_FILE))
     db.flush()
     counts["history_cases"] = load_history(db, data_dir)
     db.commit()
