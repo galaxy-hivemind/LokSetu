@@ -88,6 +88,10 @@ class Settings(BaseSettings):
     # Demo accounts (supervisor, admin, agent and one officer per department) are created when
     # the users table is empty. Never enabled in production unless DEMO_PASSWORD is set.
     seed_demo_users: bool = True
+    # One-click demo sign-in buttons (every officer, the supervisor, the admin and one demo
+    # citizen), with no password. On in development; in production only with DEMO_SIGN_IN=true,
+    # because anyone who opens the site can then act as these accounts.
+    demo_sign_in: bool | None = None
     demo_password: str = "loksetu-demo"
     # Per-IP limit for the public citizen endpoints (protects the LLM quota). 0 disables it.
     public_rate_limit_per_minute: int = 40
@@ -124,3 +128,8 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def demo_sign_in_enabled() -> bool:
+    s = get_settings()
+    return s.demo_sign_in if s.demo_sign_in is not None else s.environment != "production"

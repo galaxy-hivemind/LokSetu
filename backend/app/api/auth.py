@@ -6,11 +6,15 @@ from sqlalchemy.orm import Session
 
 from app import auth, google_auth
 from app.auth import CurrentUser
+from app.config import demo_sign_in_enabled
 from app.db import get_db
-from app.models import CitizenAccount, Department, User, as_utc, utcnow
+from app.models import CitizenAccount, Department, Role, User, as_utc, utcnow
 from app.schemas import (
     CitizenOut,
     CitizenTokenOut,
+    DemoAccount,
+    DemoAccounts,
+    DemoStaffIn,
     GoogleLoginIn,
     LoginIn,
     PasswordChange,
@@ -62,6 +66,90 @@ def google_login(body: GoogleLoginIn, request: Request, db: Session = Depends(ge
     account.email = claims["email"].lower()
     account.name = (claims.get("name") or claims["email"].split("@")[0])[:200]
     account.picture = (claims.get("picture") or "")[:500] or None
+    account.last_login = as_utc(utcnow())
+    db.commit()
+    token, ttl = auth.create_citizen_token(account)
+    return CitizenTokenOut(
+        access_token=token, expires_in=ttl, citizen=CitizenOut.model_validate(account)
+    )
+
+
+# ---------------------------------------------------------------- demo sign-in (no password)
+
+DEMO_CITIZEN = {
+    "google_sub": "demo-citizen-rajhans-magar",
+    "email": "rajhans.magar@demo.invalid",  # .invalid: never a real inbox
+    "name": "Rajhans Magar",
+}
+
+
+def _demo_on() -> None:
+    if not demo_sign_in_enabled():
+        raise HTTPException(404, "Demo sign-in is not enabled on this server")
+
+
+def _demo_staff(db: Session) -> list[User]:
+    """The seeded demo accounts that may be entered with one click. Never the AI service account."""
+    rows = db.scalars(
+        select(User).where(
+            User.active.is_(True),
+            (User.username.like("officer.%")) | (User.username.in_(["supervisor", "admin"])),
+        )
+    ).all()
+    return [u for u in rows if u.role != Role.AGENT]
+
+
+@router.get("/demo", response_model=DemoAccounts, summary="Demo accounts for one-click sign-in")
+def demo_accounts(db: Session = Depends(get_db)):
+    _demo_on()
+    depts = {d.department_id: d.department_name for d in db.scalars(select(Department))}
+    staff = sorted(
+        _demo_staff(db),
+        key=lambda u: (u.department_id or "", u.username != "supervisor", u.username),
+    )
+    out = DemoAccounts(citizen_name=DEMO_CITIZEN["name"])
+    for u in staff:
+        item = DemoAccount(
+            username=u.username,
+            display_name=u.display_name,
+            role=str(u.role),
+            department_id=u.department_id,
+            department_name=depts.get(u.department_id or ""),
+        )
+        (out.officers if u.role == Role.OFFICER else out.supervisors).append(item)
+    return out
+
+
+@router.post(
+    "/demo/staff",
+    response_model=TokenOut,
+    summary="Demo: sign in as a demo officer, supervisor or admin",
+    dependencies=[Depends(auth.public_rate_limit)],
+)
+def demo_staff_login(body: DemoStaffIn, db: Session = Depends(get_db)):
+    _demo_on()
+    user = next((u for u in _demo_staff(db) if u.username == body.username), None)
+    if user is None or str(user.role) not in auth.PORTAL_ROLES[body.portal]:
+        raise HTTPException(404, "No such demo account for this portal")
+    user.last_login = as_utc(utcnow())
+    db.commit()
+    token, ttl = auth.create_token(user)
+    return TokenOut(access_token=token, expires_in=ttl, user=UserOut.model_validate(user))
+
+
+@router.post(
+    "/demo/citizen",
+    response_model=CitizenTokenOut,
+    summary="Demo: sign in as the demo citizen",
+    dependencies=[Depends(auth.public_rate_limit)],
+)
+def demo_citizen_login(db: Session = Depends(get_db)):
+    _demo_on()
+    sub = DEMO_CITIZEN["google_sub"]
+    account = db.scalar(select(CitizenAccount).where(CitizenAccount.google_sub == sub))
+    if account is None:
+        account = CitizenAccount(**DEMO_CITIZEN)
+        db.add(account)
     account.last_login = as_utc(utcnow())
     db.commit()
     token, ttl = auth.create_citizen_token(account)

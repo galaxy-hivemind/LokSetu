@@ -286,3 +286,17 @@ export interface GeoRow {
   open_alerts: number;
   repeated_issue: boolean;
 }
+
+/** Accounts offered as one-click demo sign-ins (only when the server allows it). */
+export interface DemoAccount {
+  username: string;
+  display_name: string;
+  role: string;
+  department_id: string | null;
+  department_name: string | null;
+}
+export interface DemoAccounts {
+  officers: DemoAccount[];
+  supervisors: DemoAccount[];
+  citizen_name: string;
+}

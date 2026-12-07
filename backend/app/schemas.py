@@ -357,6 +357,25 @@ class UserOut(ORM):
     active: bool
 
 
+class DemoAccount(BaseModel):
+    username: str
+    display_name: str
+    role: str
+    department_id: str | None = None
+    department_name: str | None = None
+
+
+class DemoAccounts(BaseModel):
+    officers: list[DemoAccount] = []
+    supervisors: list[DemoAccount] = []
+    citizen_name: str
+
+
+class DemoStaffIn(BaseModel):
+    username: str = Field(max_length=64)
+    portal: Literal["officer", "supervisor"]
+
+
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"

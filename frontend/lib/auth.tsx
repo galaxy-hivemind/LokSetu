@@ -27,6 +27,10 @@ interface AuthState {
   login: (username: string, password: string) => Promise<User>;
   /** Citizen sign-in with the ID token Google gave the browser. */
   loginWithGoogle: (credential: string) => Promise<Citizen>;
+  /** Demo: enter a seeded officer, supervisor or admin account with one click (no password). */
+  demoLogin: (username: string) => Promise<User>;
+  /** Demo: sign in as the demo citizen. */
+  demoCitizen: () => Promise<Citizen>;
   logout: () => void;
 }
 
@@ -98,6 +102,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return out.citizen;
   }, []);
 
+  const demoLogin = useCallback(
+    async (username: string) => {
+      const out = await api<StaffToken>("/auth/demo/staff", { method: "POST", body: { username, portal } });
+      session.set(out.access_token, portal);
+      setUser(out.user);
+      return out.user;
+    },
+    [portal],
+  );
+
+  const demoCitizen = useCallback(async () => {
+    const out = await api<CitizenToken>("/auth/demo/citizen", { method: "POST" });
+    session.set(out.access_token, "citizen");
+    setCitizen(out.citizen);
+    return out.citizen;
+  }, []);
+
   const logout = useCallback(() => {
     session.clear(portal);
     setUser(null);
@@ -105,8 +126,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [portal]);
 
   const value = useMemo(
-    () => ({ portal, user, citizen, ready, login, loginWithGoogle, logout }),
-    [portal, user, citizen, ready, login, loginWithGoogle, logout],
+    () => ({ portal, user, citizen, ready, login, loginWithGoogle, demoLogin, demoCitizen, logout }),
+    [portal, user, citizen, ready, login, loginWithGoogle, demoLogin, demoCitizen, logout],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

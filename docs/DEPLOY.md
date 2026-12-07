@@ -94,6 +94,12 @@ A password that is right for the wrong portal is refused, and a citizen's token 
    - API project: `GOOGLE_CLIENT_ID`
    - Web project: `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (read at build time, so the web project must be rebuilt)
 
+## One-click demo sign-in
+
+The officer and supervisor sign-in pages list every demo officer (one per department), the district supervisor and the administrator, and the citizen page offers a demo citizen, Rajhans Magar. None of them asks for a password: the API issues the session itself (`/auth/demo/*`), so no password is ever shipped in the web app. The AI service account is never offered.
+
+It is on in development. On the hosted API it is off until you set `DEMO_SIGN_IN=true` on the API project and redeploy. While it is on, anyone who opens the site can act as those accounts (every action is still audited under the account used), so switch it off (`DEMO_SIGN_IN=false`) after judging.
+
 ## Changing the demo staff passwords
 
 The accounts created at first start (admin, supervisor, ai-agent and one officer per department) share one password. Before sharing the link, set a strong one on the live database. Run this from `backend/` with the production `DATABASE_URL` in your shell (never commit it), and choose a password of at least 12 characters:

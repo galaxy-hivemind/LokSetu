@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Arrow, Logo } from "@/components/icons";
 import { Button, ErrorNote, inputCls } from "@/components/ui";
+import { OfficerDemoPanel, SupervisorDemoPanel, useDemoAccounts } from "@/components/DemoSignIn";
 import { useAuth } from "@/lib/auth";
 
 const COPY = {
@@ -27,7 +28,9 @@ const COPY = {
 /** Username-and-password sign-in for one staff portal. The server refuses roles that belong elsewhere. */
 export function StaffLogin({ portal }: { portal: "officer" | "supervisor" }) {
   const c = COPY[portal];
-  const { login, user, ready } = useAuth();
+  const { login, demoLogin, user, ready } = useAuth();
+  const demo = useDemoAccounts();
+  const demoList = demo ? (portal === "officer" ? demo.officers : demo.supervisors) : [];
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -59,8 +62,20 @@ export function StaffLogin({ portal }: { portal: "officer" | "supervisor" }) {
     }
   }
 
+  const enterDemo = async (username: string) => {
+    await demoLogin(username);
+    router.replace(next());
+  };
+  const hasDemo = demoList.length > 0;
+
   return (
-    <div className="mx-auto max-w-md px-6 pb-8 pt-16 sm:px-10">
+    <div
+      className={
+        hasDemo
+          ? "mx-auto grid max-w-[1040px] grid-cols-1 items-start gap-6 px-6 pb-10 pt-12 sm:px-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:pt-16"
+          : "mx-auto max-w-md px-6 pb-8 pt-16 sm:px-10"
+      }
+    >
       <div className="card rise p-8 sm:p-10">
         <Logo size={52} />
         <p className="label mt-6">{c.eyebrow}</p>
@@ -111,6 +126,12 @@ export function StaffLogin({ portal }: { portal: "officer" | "supervisor" }) {
           </Link>
         </div>
       </div>
+      {hasDemo &&
+        (portal === "officer" ? (
+          <OfficerDemoPanel officers={demoList} onPick={enterDemo} />
+        ) : (
+          <SupervisorDemoPanel accounts={demoList} onPick={enterDemo} />
+        ))}
     </div>
   );
 }

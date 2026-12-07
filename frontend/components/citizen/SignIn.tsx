@@ -6,11 +6,13 @@ import { GoogleButton } from "@/components/GoogleButton";
 import { Helpline } from "@/components/home/Helpline";
 import { Logo, Shield } from "@/components/icons";
 import { ErrorNote } from "@/components/ui";
+import { CitizenDemoButton, useDemoAccounts } from "@/components/DemoSignIn";
 import { useAuth } from "@/lib/auth";
 
 /** The citizens' door: Google sign-in. Nothing here asks for a password. */
 export function CitizenSignIn() {
-  const { loginWithGoogle } = useAuth();
+  const { loginWithGoogle, demoCitizen } = useAuth();
+  const demo = useDemoAccounts();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -38,6 +40,19 @@ export function CitizenSignIn() {
           {busy && <p className="text-[13px] text-muted">Signing you in…</p>}
           <ErrorNote message={error} />
         </div>
+
+        {demo && (
+          <div className="mt-6">
+            <div className="flex items-center gap-3 text-muted">
+              <span className="rule flex-1" />
+              <span className="label">or try the demo</span>
+              <span className="rule flex-1" />
+            </div>
+            <div className="mt-4">
+              <CitizenDemoButton name={demo.citizen_name} onPick={demoCitizen} />
+            </div>
+          </div>
+        )}
 
         <p className="mt-6 flex items-start gap-2 rounded-xl bg-brand-50 px-4 py-3 text-[12px] text-brand-700">
           <Shield size={16} />
