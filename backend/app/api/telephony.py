@@ -28,7 +28,15 @@ from app.agents.graph import run_intake, run_submit
 from app.agents.schemas import ChatMessage, Draft, IntakeIn, SubmitIn
 from app.config import get_settings
 from app.db import get_db
-from app.models import CallSession, Department, Grievance, Status, as_utc, utcnow
+from app.models import (
+    CallSession,
+    Department,
+    Grievance,
+    OutboundCall,
+    Status,
+    as_utc,
+    utcnow,
+)
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/telephony", tags=["phone line"])
@@ -436,6 +444,42 @@ def _feedback(db: Session, p: dict[str, str]) -> Response:
         db.rollback()
         msg = T.P["problem"][lg]
     return _end(sess, msg, db)
+
+
+# ---- LokSetu calls the citizen back (see app/callbacks.py)
+
+
+@router.post("/callback", summary="Provider webhook: the citizen answered LokSetu's call-back")
+async def callback(request: Request, oc: int = Query(), db: Session = Depends(get_db)):
+    params = await T.verified_form(request)
+    return await run_in_threadpool(_callback, db, params, oc)
+
+
+def _callback(db: Session, p: dict[str, str], call_id: int) -> Response:
+    """Tell the citizen the work is finished and ask: 1 solved, 2 not solved."""
+    oc = db.get(OutboundCall, call_id)
+    g = db.get(Grievance, oc.grievance_id) if oc else None
+    sid = p.get("CallSid", "")
+    if (
+        not sid
+        or g is None
+        or oc.status not in ("PENDING", "PLACED")
+        or g.status != Status.RESOLVED_PENDING_CONFIRMATION
+    ):
+        return T.twiml(hangup=True)
+    lg = g.language if g.language in ("en", "hi", "mr") else "en"
+    oc.status, oc.answered_at = "ANSWERED", utcnow()
+    sess = _load(db, p)
+    if sess is None:
+        sess = CallSession(call_sid=sid, caller_hash=oc.caller_hash, messages=[], transcripts=[])
+        db.add(sess)
+    sess.language, sess.state, sess.grievance_ref, sess.tries = lg, "FEEDBACK", g.ref_no, 0
+    db.commit()
+    dept = db.get(Department, g.department_id)
+    ref = T.digits_spoken(g.ref_no.rsplit("-", 1)[-1])
+    return _render(
+        sess, T.P["work_done"][lg].format(ref=ref, dept=dept.department_name if dept else "")
+    )
 
 
 # ---------------------------------------------------------------- speech for the provider to play

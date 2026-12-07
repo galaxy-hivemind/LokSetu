@@ -126,6 +126,26 @@ class CallSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class OutboundCall(Base):
+    """A call LokSetu makes to a citizen who filed by phone, e.g. "the work is finished".
+
+    `caller_hash` is the keyed hash of the number they called from (the browser phone rings when
+    it matches). The number itself is read from the complaint only when a real call is placed.
+    """
+
+    __tablename__ = "outbound_calls"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    grievance_id: Mapped[int] = mapped_column(ForeignKey("grievances.id"), index=True)
+    caller_hash: Mapped[str] = mapped_column(String(64), index=True)
+    purpose: Mapped[str] = mapped_column(String(24), default="WORK_DONE")
+    # PENDING (waiting to ring) | PLACED (handed to the provider) | ANSWERED | DECLINED | FAILED
+    status: Mapped[str] = mapped_column(String(16), default="PENDING", index=True)
+    provider_sid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 # ---------------------------------------------------------------- reference data
 
 

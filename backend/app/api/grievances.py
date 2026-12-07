@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import actions, auth
+from app import actions, auth, refs
 from app.audit import AuditError
 from app.auth import CurrentUser
 from app.db import get_db
@@ -70,8 +70,9 @@ def _load_scoped(db: Session, ref: str, user: CurrentUser) -> Grievance:
 
 def _load_for_citizen(db: Session, ref: str, code: str | None) -> Grievance:
     """Citizens prove they own a complaint with its access code. Wrong code looks like no match."""
-    g = db.scalar(select(Grievance).where(Grievance.ref_no == ref.strip().upper()))
-    if g is None or not auth.codes_match(code, g.access_code):
+    # "000042" or "42" works as well as "LS-2026-000042": the phone line only reads out digits.
+    g = next((c for c in refs.candidates(db, ref) if auth.codes_match(code, c.access_code)), None)
+    if g is None:
         raise HTTPException(404, NOT_FOUND_FOR_CITIZEN)
     return g
 
@@ -171,6 +172,8 @@ def _event_label(entry: AuditLog, db: Session) -> str | None:
             return "The department reported the work done; you were asked to confirm"
         case "auto_close":
             return "Closed after you confirmed it is solved"
+        case "phone_callback":
+            return "LokSetu called you to ask whether the work is finished"
         case "citizen_confirm":
             return "You confirmed the resolution"
         case "citizen_dispute":

@@ -5,14 +5,20 @@ Twilio webhook would reach, with the provider's signature check replaced by a pe
 a server-made call id. The reply (TwiML) is turned into JSON for the page, which plays the prompts,
 shows the keypad and records the caller's voice. A real phone number only has to point at
 `/telephony/voice`; this page is for people who do not have one to hand.
+
+The browser keeps a random device id, which stands in for the caller's number. It lets LokSetu
+call that same browser back when the work on its complaint is finished (`/incoming`, `/answer`).
 """
 
 import hashlib
+import re
 import secrets
 import xml.etree.ElementTree as ET
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import telephony as T
@@ -20,6 +26,7 @@ from app.api import telephony as phone
 from app.auth import public_rate_limit
 from app.config import get_settings
 from app.db import get_db
+from app.models import Department, Grievance, OutboundCall, utcnow
 
 router = APIRouter(
     prefix="/telephony/sim",
@@ -29,6 +36,8 @@ router = APIRouter(
 
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
 SIM_PREFIX = "SIM"
+DEVICE = re.compile(r"[a-f0-9]{32}")
+RING_FOR = timedelta(hours=24)
 
 HANDLERS = {
     "/telephony/again": phone._again,
@@ -80,17 +89,82 @@ def _run(fn, db: Session, params: dict[str, str], audio: tuple[bytes, str, str] 
     return {"items": [i for i in map(_item, root) if i["type"] != "ignore"]}
 
 
-def _caller(request: Request) -> str:
+def _caller(request: Request, device: str | None = None) -> str:
+    """The simulated caller's "number": the browser's device id, or failing that its IP."""
+    if device and DEVICE.fullmatch(device):
+        return "sim-" + hashlib.sha256(f"device:{device}".encode()).hexdigest()[:16]
     ip = request.client.host if request.client else "unknown"
     return "sim-" + hashlib.sha256(ip.encode()).hexdigest()[:12]
 
 
 @router.post("/start", summary="Dial the simulated helpline; returns the greeting")
-def start(request: Request, db: Session = Depends(get_db)):
+def start(
+    request: Request,
+    device: str | None = Form(default=None, max_length=64),
+    db: Session = Depends(get_db),
+):
     if not get_settings().sarvam_api_key:
         raise HTTPException(503, "Voice is not set up on this server")
     sid = SIM_PREFIX + secrets.token_hex(12)
-    out = _run(phone._incoming, db, {"CallSid": sid, "From": _caller(request)}, None)
+    out = _run(phone._incoming, db, {"CallSid": sid, "From": _caller(request, device)}, None)
+    return {"call_sid": sid, **out}
+
+
+def _ringing(db: Session, request: Request, device: str) -> OutboundCall | None:
+    """The newest call LokSetu is waiting to make to this browser, if any."""
+    who = phone._caller_hash(_caller(request, device))
+    return db.scalar(
+        select(OutboundCall)
+        .where(
+            OutboundCall.caller_hash == who,
+            OutboundCall.status == "PENDING",
+            OutboundCall.created_at > utcnow() - RING_FOR,
+        )
+        .order_by(OutboundCall.id.desc())
+        .limit(1)
+    )
+
+
+@router.post("/incoming", summary="Is LokSetu calling this browser phone?")
+def incoming(
+    request: Request,
+    device: str = Form(max_length=64),
+    db: Session = Depends(get_db),
+):
+    oc = _ringing(db, request, device)
+    if oc is None:
+        return {"call": None}
+    g = db.get(Grievance, oc.grievance_id)
+    dept = db.get(Department, g.department_id) if g else None
+    return {
+        "call": {
+            "id": oc.id,
+            "ref_no": g.ref_no if g else "",
+            "department": dept.department_name if dept else "",
+        }
+    }
+
+
+@router.post("/answer", summary="Pick up LokSetu's call, or decline it")
+def answer(
+    request: Request,
+    call_id: int = Form(),
+    device: str = Form(max_length=64),
+    decline: bool = Form(default=False),
+    db: Session = Depends(get_db),
+):
+    oc = _ringing(db, request, device)
+    if oc is None or oc.id != call_id:
+        raise HTTPException(404, "That call is no longer ringing")
+    if decline:
+        oc.status = "DECLINED"
+        db.commit()
+        return {"call_sid": None, "items": []}
+    if not get_settings().sarvam_api_key:
+        raise HTTPException(503, "Voice is not set up on this server")
+    sid = SIM_PREFIX + secrets.token_hex(12)
+    params = {"CallSid": sid, "From": _caller(request, device)}
+    out = _run(lambda d, p: phone._callback(d, p, call_id), db, params, None)
     return {"call_sid": sid, **out}
 
 
@@ -100,6 +174,7 @@ async def step(
     call_sid: str = Form(max_length=64),
     action: str = Form(max_length=64),
     digits: str | None = Form(default=None, pattern=r"^[0-9*#]{1,12}$"),
+    device: str | None = Form(default=None, max_length=64),
     duration: int = Form(default=0, ge=0, le=120),
     audio: UploadFile | None = File(default=None),
     db: Session = Depends(get_db),
@@ -109,7 +184,7 @@ async def step(
     fn = HANDLERS.get(action)
     if fn is None:
         raise HTTPException(422, "Unknown step")
-    params = {"CallSid": call_sid, "From": _caller(request)}
+    params = {"CallSid": call_sid, "From": _caller(request, device)}
     if digits is not None:
         params["Digits"] = digits
     clip = None

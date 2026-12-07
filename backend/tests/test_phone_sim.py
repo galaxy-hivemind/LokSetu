@@ -92,3 +92,140 @@ def test_simulator_cannot_drive_real_provider_calls_or_unknown_steps(anon):
 def test_real_webhooks_still_need_the_provider(anon):
     # Running the simulator must not have loosened the signed webhooks.
     assert anon.post("/telephony/voice", data={"CallSid": "CA1"}).status_code == 503
+
+
+# ---------------------------------------------------------------- LokSetu calls the citizen back
+
+DEVICE = "0123456789abcdef0123456789abcdef"
+OTHER = "fedcba9876543210fedcba9876543210"
+
+
+def _file_by_phone(anon, monkeypatch, device=DEVICE) -> str:
+    monkeypatch.setattr(
+        speech, "transcribe", lambda *a, **k: speech.Transcript(text=ROAD, language=None)
+    )
+    sid = anon.post("/telephony/sim/start", data={"device": device}).json()["call_sid"]
+    step(anon, sid, "/telephony/language", digits="3", device=device)
+    step(anon, sid, "/telephony/menu", digits="1", device=device)
+    out = step(anon, sid, "/telephony/recorded", audio=b"voice", duration="8", device=device)
+    if not any(i["type"] == "gather" and i["action"] == "/telephony/confirm" for i in out["items"]):
+        step(anon, sid, "/telephony/recorded", audio=b"voice", duration="8", device=device)
+    step(anon, sid, "/telephony/confirm", digits="1", device=device)
+    with SessionLocal() as db:
+        return db.scalars(select(Grievance).order_by(Grievance.id.desc())).first().ref_no
+
+
+def _mark_work_done(ref_no: str) -> None:
+    from app import actions
+    from app.models import Actor, Status
+    from app.schemas import ActorContext
+
+    officer = ActorContext(actor=Actor.HUMAN_OFFICER, actor_id="test-officer")
+    with SessionLocal() as db:
+        g = db.scalar(select(Grievance).where(Grievance.ref_no == ref_no))
+        g.status = Status.IN_PROGRESS  # the officer has already picked it up
+        db.commit()
+        actions.update_status(
+            db, g, Status.RESOLVED_PENDING_CONFIRMATION, officer, "Pothole filled"
+        )
+
+
+def _ring(anon, device=DEVICE):
+    res = anon.post("/telephony/sim/incoming", data={"device": device})
+    assert res.status_code == 200, res.text
+    return res.json()["call"]
+
+
+def test_work_done_rings_the_browser_phone_and_key_1_confirms(anon, monkeypatch):
+    from app.models import AuditLog, Status
+
+    ref = _file_by_phone(anon, monkeypatch)
+    assert _ring(anon) is None  # nothing to say yet
+    _mark_work_done(ref)
+    assert _ring(anon, OTHER) is None  # only the phone it was filed from rings
+    call = _ring(anon)
+    assert call and call["ref_no"] == ref
+
+    res = anon.post("/telephony/sim/answer", data={"call_id": call["id"], "device": DEVICE})
+    assert res.status_code == 200, res.text
+    out = res.json()
+    spoken = said(out).lower()
+    assert "work is finished" in spoken and ", ".join(ref.rsplit("-", 1)[-1]) in spoken
+    assert any(i["type"] == "gather" and i["action"] == "/telephony/feedback" for i in out["items"])
+    assert _ring(anon) is None  # answered: it stops ringing
+
+    out = step(anon, out["call_sid"], "/telephony/feedback", digits="1", device=DEVICE)
+    assert any(i["type"] == "hangup" for i in out["items"])
+    with SessionLocal() as db:
+        g = db.scalar(select(Grievance).where(Grievance.ref_no == ref))
+        assert g.status in (Status.CLOSED, Status.RESOLVED_PENDING_CONFIRMATION)
+        actions_done = {
+            a.action for a in db.scalars(select(AuditLog).where(AuditLog.grievance_id == g.id))
+        }
+        entry = db.scalar(
+            select(AuditLog).where(
+                AuditLog.grievance_id == g.id, AuditLog.action == "phone_callback"
+            )
+        )
+    assert "citizen_confirm" in actions_done
+    assert entry.actor == "AI_SYSTEM" and entry.model and entry.reasoning
+
+
+def test_key_2_on_the_call_back_reopens(anon, monkeypatch):
+    from app.models import Status
+
+    ref = _file_by_phone(anon, monkeypatch)
+    _mark_work_done(ref)
+    call = _ring(anon)
+    out = anon.post("/telephony/sim/answer", data={"call_id": call["id"], "device": DEVICE}).json()
+    step(anon, out["call_sid"], "/telephony/feedback", digits="2", device=DEVICE)
+    with SessionLocal() as db:
+        g = db.scalar(select(Grievance).where(Grievance.ref_no == ref))
+    assert g.status == Status.REOPENED
+
+
+def test_declined_call_back_stops_ringing_and_other_devices_cannot_answer(anon, monkeypatch):
+    ref = _file_by_phone(anon, monkeypatch)
+    _mark_work_done(ref)
+    call = _ring(anon)
+    stolen = anon.post("/telephony/sim/answer", data={"call_id": call["id"], "device": OTHER})
+    assert stolen.status_code == 404
+    res = anon.post(
+        "/telephony/sim/answer", data={"call_id": call["id"], "device": DEVICE, "decline": "true"}
+    )
+    assert res.status_code == 200
+    assert _ring(anon) is None
+
+
+def test_web_complaints_get_no_phone_call(make_grievance, anon):
+    from app.models import OutboundCall
+
+    g = make_grievance()
+    _mark_work_done(g["ref_no"])
+    with SessionLocal() as db:
+        n = db.scalars(select(OutboundCall).where(OutboundCall.grievance_id == g["id"])).all()
+    assert n == []
+
+
+# ---------------------------------------------------- complaint numbers typed without LS-2026-
+
+
+@pytest.mark.parametrize(
+    "typed",
+    ["{tail}", "{short}", "ls-{year}-{tail}", "LS{year}{tail}", "{year}-{short}", " {tail} "],
+)
+def test_citizens_can_track_with_just_the_digits(typed, make_grievance, anon):
+    from tests.conftest import access_code
+
+    g = make_grievance()
+    _, year, tail = g["ref_no"].split("-")
+    ref = typed.format(year=year, tail=tail, short=str(int(tail)))
+    res = anon.get(f"/grievances/{ref.strip()}/timeline", params={"code": access_code(g["ref_no"])})
+    assert res.status_code == 200, res.text
+    assert res.json()["ref_no"] == g["ref_no"]
+
+
+def test_short_number_still_needs_the_right_code(make_grievance, anon):
+    g = make_grievance()
+    tail = g["ref_no"].rsplit("-", 1)[-1]
+    assert anon.get(f"/grievances/{tail}/timeline", params={"code": "WRONG1"}).status_code == 404

@@ -245,3 +245,13 @@ select.field { appearance: none; background-image: linear-gradient(45deg, transp
   .breathe::after { animation: none; }
   .u-link, .slow, .field { transition-duration: 1ms; }
 }
+
+/* An incoming call: a slow pulse, still for people who prefer less motion. */
+@keyframes ring-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+.ring-pulse { animation: ring-pulse 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .ring-pulse { animation: none; }
+}

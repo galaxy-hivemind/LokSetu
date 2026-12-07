@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     # PUBLIC_API_URL is this API's public address, e.g. https://loksetu-api.vercel.app (no slash).
     twilio_account_sid: str | None = None
     twilio_auth_token: str | None = None
+    # The line's own number (E.164, e.g. +12025550123). Needed only to call citizens back.
+    twilio_phone_number: str | None = None
     public_api_url: str | None = None
     # Calls allowed per caller per hour, and recordings per call (each costs speech and LLM calls).
     phone_calls_per_hour: int = 8

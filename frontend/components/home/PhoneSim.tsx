@@ -14,8 +14,14 @@ type Item =
   | { type: "redirect"; action: string }
   | { type: "hangup" };
 interface StepOut {
-  call_sid?: string;
+  call_sid?: string | null;
   items: Item[];
+}
+/** LokSetu calling this phone back, e.g. to say the work on a complaint is finished. */
+interface IncomingCall {
+  id: number;
+  ref_no: string;
+  department: string;
 }
 
 type Phase = "idle" | "dialling" | "listening" | "keys" | "recording" | "working" | "ended";
@@ -77,6 +83,57 @@ function stopOnSilence(stream: MediaStream, stop: () => void): () => void {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** This browser's stand-in for a phone number, so LokSetu can call the same phone back. */
+function deviceId(): string {
+  const key = "loksetu-phone-device";
+  try {
+    let id = localStorage.getItem(key);
+    if (!id || !/^[a-f0-9]{32}$/.test(id)) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      id = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(key, id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
+}
+
+function form(fields: Record<string, string>): FormData {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) if (v) f.append(k, v);
+  return f;
+}
+
+/** A two-tone ring, repeated until stopped. */
+function ringTone(): () => void {
+  let ctx: AudioContext | null = null;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  try {
+    ctx = new AudioContext();
+    const c = ctx;
+    const burst = () => {
+      for (const [at, f] of [[0, 440], [0.4, 480]] as const) {
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        gain.gain.value = 0.08;
+        osc.frequency.value = f;
+        osc.connect(gain).connect(c.destination);
+        osc.start(c.currentTime + at);
+        osc.stop(c.currentTime + at + 0.35);
+      }
+    };
+    burst();
+    timer = setInterval(burst, 2000);
+  } catch {
+    /* no sound: the screen still shows the call */
+  }
+  return () => {
+    clearInterval(timer);
+    void ctx?.close();
+  };
+}
+
 /**
  * A phone in the browser that calls the same phone line a real number would: same menu, same
  * Marathi/Hindi/English voice, same intake and safety rules. For people who have no number to dial.
@@ -87,6 +144,7 @@ export function PhoneSim() {
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
+  const [ringing, setRinging] = useState<IncomingCall | null>(null);
 
   const gen = useRef(0); // bumped on hang up, so old steps stop
   const sid = useRef("");
@@ -138,14 +196,16 @@ export function PhoneSim() {
   );
 
   const post = useCallback(async (action: string, fields: Record<string, string | Blob> = {}): Promise<StepOut> => {
-    const form = new FormData();
-    form.append("call_sid", sid.current);
-    form.append("action", action);
+    const body = new FormData();
+    body.append("call_sid", sid.current);
+    body.append("action", action);
+    const device = deviceId();
+    if (device) body.append("device", device);
     for (const [k, v] of Object.entries(fields)) {
-      if (typeof v === "string") form.append(k, v);
-      else form.append(k, v, "call.webm");
+      if (typeof v === "string") body.append(k, v);
+      else body.append(k, v, "call.webm");
     }
-    return api<StepOut>("/telephony/sim/step", { method: "POST", form });
+    return api<StepOut>("/telephony/sim/step", { method: "POST", form: body });
   }, []);
 
   const record = useCallback(
@@ -252,7 +312,29 @@ export function PhoneSim() {
     [exec],
   );
 
-  async function dial() {
+  // While the phone is not in a call, check now and then whether LokSetu is calling it.
+  const idle = phase === "idle" || phase === "ended";
+  useEffect(() => {
+    if (!idle || ringing) return;
+    const device = deviceId();
+    if (!device) return;
+    let stop = false;
+    const check = () =>
+      api<{ call: IncomingCall | null }>("/telephony/sim/incoming", { method: "POST", form: form({ device }) })
+        .then((r) => !stop && r.call && setRinging(r.call))
+        .catch(() => undefined);
+    void check();
+    const t = setInterval(check, 6000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [idle, ringing]);
+
+  useEffect(() => (ringing ? ringTone() : undefined), [ringing]);
+
+  /** Starts a call: dialling the helpline, or picking up LokSetu's call. */
+  async function connect(path: string, fields: Record<string, string>) {
     setError(null);
     setCaption("");
     setTyped("");
@@ -260,7 +342,7 @@ export function PhoneSim() {
     setPhase("dialling");
     const g = ++gen.current;
     try {
-      const out = await api<StepOut>("/telephony/sim/start", { method: "POST" });
+      const out = await api<StepOut>(path, { method: "POST", form: form({ device: deviceId(), ...fields }) });
       sid.current = out.call_sid ?? "";
       await run(out.items, g);
     } catch (e) {
@@ -269,6 +351,22 @@ export function PhoneSim() {
       hangUp("idle");
       setError(m);
     }
+  }
+
+  const dial = () => connect("/telephony/sim/start", {});
+
+  function pickUp() {
+    if (!ringing) return;
+    const id = String(ringing.id);
+    setRinging(null);
+    void connect("/telephony/sim/answer", { call_id: id });
+  }
+
+  function decline() {
+    if (!ringing) return;
+    const id = String(ringing.id);
+    setRinging(null);
+    void api("/telephony/sim/answer", { method: "POST", form: form({ call_id: id, device: deviceId(), decline: "true" }) }).catch(() => undefined);
   }
 
   function press(key: string) {
@@ -320,6 +418,7 @@ export function PhoneSim() {
             "Press 1 to file a complaint, then describe the problem in your language. Press # when you finish, or just stop talking.",
             "Listen to what the assistant understood. Press 1 to submit, or 2 to say it again.",
             "Write down the complaint number and secret code it reads out. Press 2 at the first menu to check on a complaint later.",
+            "Keep this page open. When an officer marks the work finished, LokSetu calls this phone back: answer, then press 1 if the problem is solved or 2 if it is not.",
           ].map((t, i) => (
             <li key={i} className="flex gap-3">
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-600 text-[12px] font-bold text-white">{i + 1}</span>
@@ -339,10 +438,22 @@ export function PhoneSim() {
               <span>LokSetu helpline</span>
               <span>{live ? mm : ""}</span>
             </div>
-            <p className="mt-3 text-[15px] font-bold">{status[phase]}</p>
-            <p className="mt-2 min-h-[96px] text-[14px] leading-snug text-muted" data-testid="caption">
-              {caption || (phase === "idle" ? "Captions of what the assistant says appear here." : "")}
-            </p>
+            {ringing && !live ? (
+              <div data-testid="incoming">
+                <p className="mt-3 text-[15px] font-bold">Incoming call · LokSetu</p>
+                <p className="mt-2 min-h-[96px] text-[14px] leading-snug text-muted">
+                  About your complaint <span className="mono font-semibold text-ink">{ringing.ref_no}</span>
+                  {ringing.department ? ` with ${ringing.department}` : ""}. The department says the work is finished.
+                </p>
+              </div>
+            ) : (
+              <>
+                <p className="mt-3 text-[15px] font-bold">{status[phase]}</p>
+                <p className="mt-2 min-h-[96px] text-[14px] leading-snug text-muted" data-testid="caption">
+                  {caption || (phase === "idle" ? "Captions of what the assistant says appear here." : "")}
+                </p>
+              </>
+            )}
             <p className="mt-1 h-7 text-[22px] font-bold tracking-[0.25em]" aria-label="Keys you pressed">
               {typed}
             </p>
@@ -376,6 +487,27 @@ export function PhoneSim() {
                   <Phone size={26} />
                 </span>
               </button>
+            ) : ringing ? (
+              <div className="flex gap-10">
+                <button
+                  type="button"
+                  onClick={decline}
+                  aria-label="Decline the call"
+                  className="slow grid h-16 w-16 place-items-center rounded-full bg-verm text-white hover:brightness-90"
+                >
+                  <span className="rotate-[135deg]">
+                    <Phone size={26} />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={pickUp}
+                  aria-label="Answer the call"
+                  className="ring-pulse slow grid h-16 w-16 place-items-center rounded-full bg-moss text-white hover:brightness-90"
+                >
+                  <Phone size={26} />
+                </button>
+              </div>
             ) : (
               <button
                 type="button"

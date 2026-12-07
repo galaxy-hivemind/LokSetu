@@ -205,7 +205,20 @@ def update_status(
         db, ctx, "update_status", g.id, before=before, after={**_snapshot(g), "note": note}
     )
     db.commit()
+    if target == Status.RESOLVED_PENDING_CONFIRMATION:
+        _call_back(db, g)
     return g
+
+
+def _call_back(db: Session, g: Grievance) -> None:
+    """Work finished: phone the citizen if they filed by phone. Never undoes the status change."""
+    from app import callbacks  # imported here: callbacks is optional to everything else
+
+    try:
+        callbacks.work_done(db, g)
+    except Exception:
+        db.rollback()
+        log.exception("Call-back for %s could not be queued", g.ref_no)
 
 
 AUTO_RESOLVE_MODEL = "auto-resolution-v1"
@@ -262,6 +275,7 @@ def auto_resolve(db: Session, g: Grievance, department_note: str | None = None) 
         ctx,
     )
     db.commit()
+    _call_back(db, g)
     return g
 
 

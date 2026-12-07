@@ -10,6 +10,9 @@ A villager on any basic phone calls one number. A voice assistant speaks Marathi
 4. **Read-back.** "I understood: potholes, in Ardhapur. Press 1 to submit, 2 to say it again." Nothing is filed until the caller presses 1.
 5. **Receipt.** The complaint number and a six-digit secret code are spoken digit by digit, twice.
 6. **Checking later.** Press 2 at the menu, enter the six-digit complaint number and the six-digit code, and hear the status. If the department says it is solved, the caller presses 1 (solved) or 2 (not solved: the case is reopened and escalated).
+7. **LokSetu calls back.** When an officer (or the department's work-completed callback) marks the work finished, LokSetu rings the number the complaint came from: "The department says the work is finished." The caller presses 1 (solved: the case closes) or 2 (not solved: reopened and escalated). The AI only asks; the case closes on the caller's key press. The call is logged as an `AI_SYSTEM` action (`phone_callback`) and shown on the citizen timeline.
+
+The six digits spoken on the call are enough to track the complaint on the website too: `000042`, `42` and `LS-2026-000042` all find the same complaint (with its access code).
 
 ## How it fits the rest of LokSetu
 
@@ -40,6 +43,8 @@ A villager on any basic phone calls one number. A voice assistant speaks Marathi
 - Complaints filed this way are real cases in the same queue, marked as filed by phone.
 - A real number only has to point at `/telephony/voice`; nothing in the page changes.
 
+In the browser phone, the call-back rings the same browser the complaint was filed from (it keeps a random device id in local storage). Keep `/phone-demo` open, mark the case resolved in the officer portal, and within a few seconds the phone rings.
+
 ## Setting it up (Twilio)
 
 You need a phone number and about ten minutes. This is the one step that needs your own account and payment, so it is yours to do.
@@ -58,6 +63,7 @@ You need a phone number and about ten minutes. This is the one step that needs y
    | `TWILIO_ACCOUNT_SID` | Account SID (starts `AC`), from the Twilio console |
    | `TWILIO_AUTH_TOKEN` | Auth Token, from the same page. A secret: enter it only in your terminal or Vercel settings |
    | `PUBLIC_API_URL` | The API address exactly as used in step 2, with no trailing slash |
+   | `TWILIO_PHONE_NUMBER` | Optional: your Twilio number in `+1...` form. Needed only for LokSetu to call citizens back when work is finished |
 
    `SARVAM_API_KEY` (already set) provides the voice and the speech recognition.
 4. Optional: set `NEXT_PUBLIC_HELPLINE_NUMBER` on the **web** project (for example `+1 555 010 0100`) and redeploy it. The home page and the citizen sign-in page then show the number.

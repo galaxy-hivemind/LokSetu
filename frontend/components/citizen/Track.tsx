@@ -36,7 +36,9 @@ export function Track({ lang, initialRef, initialCode }: { lang: Lang; initialRe
     setBusy(true);
     setError(null);
     try {
-      setData(await api<Timeline>(`/grievances/${encodeURIComponent(clean)}/timeline?code=${encodeURIComponent(cleanCode)}`));
+      const found = await api<Timeline>(`/grievances/${encodeURIComponent(clean)}/timeline?code=${encodeURIComponent(cleanCode)}`);
+      setData(found);
+      setRefNo(found.ref_no); // "000042" typed: show the full number it matched
     } catch (e) {
       setData(null);
       setError(e instanceof ApiError && e.status === 404 ? t.notFound : (e as Error).message);

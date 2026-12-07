@@ -24,7 +24,7 @@ export function TrackCard() {
         <input
           id="home-ref"
           className="field mono !text-[15px] uppercase"
-          placeholder="LS-2026-000001"
+          placeholder="000001 or LS-2026-000001"
           value={ref}
           onChange={(e) => setRef(e.target.value)}
           autoComplete="off"
@@ -33,7 +33,7 @@ export function TrackCard() {
           Track <Arrow size={15} />
         </Button>
       </div>
-      <p className="mt-2 text-[13px] text-muted">You will be asked for your access code next.</p>
+      <p className="mt-2 text-[13px] text-muted">The six digits read out on a phone call are enough. You will be asked for your access code next.</p>
     </form>
   );
 }
