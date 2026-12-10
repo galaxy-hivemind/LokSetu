@@ -153,6 +153,12 @@ function SupervisorDashboard() {
         )}
       </div>
 
+      {!data && !loadError && (
+        <p role="status" className="card mt-8 py-16 text-center text-[14px] text-muted">
+          Loading the district…
+        </p>
+      )}
+
       {summary && (
         <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
           <StatCard index={0} icon={<List />} tone="brand" label="Open cases" value={<Count value={summary.open} />} hint={`${summary.total} filed in total`} />
@@ -164,6 +170,8 @@ function SupervisorDashboard() {
         </div>
       )}
 
+      {data && (
+        <>
       <div className="mt-6 grid gap-5 xl:grid-cols-[1.4fr_1fr]">
         <section className="card rise p-6" style={delay(300)}>
           <h2 className="text-[17px] font-bold">Complaint overview</h2>
@@ -288,10 +296,12 @@ function SupervisorDashboard() {
           <Tile tone="ok"><Users /></Tile>
           <div>
             <p className="text-[15px] font-bold">Deadline risk</p>
-            <p className="mt-1 text-[13px] text-muted">{summary ? `${summary.at_risk} open case(s) are likely to miss their deadline.` : "Checking…"} Open the queue.</p>
+            <p className="mt-1 text-[13px] text-muted">{summary ? `${summary.at_risk} open case(s) are likely to miss their deadline.` : ""} Open the queue.</p>
           </div>
         </Link>
       </div>
+        </>
+      )}
     </div>
   );
 }

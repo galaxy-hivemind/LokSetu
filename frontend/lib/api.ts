@@ -44,7 +44,15 @@ export const session = {
   set(token: string, portal: Portal = currentPortal()) {
     window.sessionStorage.setItem(key(portal), token);
   },
+  /** The last staff profile the server confirmed, so a page can draw before it is re-checked. */
+  get staff(): string | null {
+    return typeof window === "undefined" ? null : window.sessionStorage.getItem(`${key(currentPortal())}.user`);
+  },
+  remember(user: unknown, portal: Portal = currentPortal()) {
+    window.sessionStorage.setItem(`${key(portal)}.user`, JSON.stringify(user));
+  },
   clear(portal: Portal = currentPortal()) {
+    window.sessionStorage.removeItem(`${key(portal)}.user`);
     window.sessionStorage.removeItem(key(portal));
   },
 };

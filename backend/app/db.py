@@ -67,11 +67,32 @@ def is_postgres() -> bool:
 def init_db() -> None:
     from app import models  # noqa: F401  (register tables)
 
+    # Every serverless cold start runs this. One query settles the usual case (schema already there)
+    # instead of dozens of round trips to the database.
+    if is_postgres() and _schema_is_current():
+        return
     if is_postgres():
         with engine.begin() as conn:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(engine)
     _add_missing_columns()
+
+
+def _schema_is_current() -> bool:
+    with engine.connect() as conn:
+        have = set(
+            conn.execute(
+                text(
+                    "SELECT table_name, column_name FROM information_schema.columns "
+                    "WHERE table_schema = current_schema()"
+                )
+            ).tuples()
+        )
+    return all(
+        (table.name, col.name) in have
+        for table in Base.metadata.sorted_tables
+        for col in table.columns
+    )
 
 
 def _add_missing_columns() -> None:

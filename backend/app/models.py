@@ -210,7 +210,7 @@ class HistoryCase(Base):
     data_origin: Mapped[str] = mapped_column(String(32), default="SYNTHETIC_DEMO")
 
     embedding: Mapped[list[float] | None] = mapped_column(
-        Embedding(get_settings().embedding_dim), nullable=True
+        Embedding(get_settings().embedding_dim), nullable=True, deferred=True
     )
     embedding_model: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
@@ -297,7 +297,7 @@ class Grievance(Base):
     incident_id: Mapped[int | None] = mapped_column(ForeignKey("incidents.id"), nullable=True)
     trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     embedding: Mapped[list[float] | None] = mapped_column(
-        Embedding(get_settings().embedding_dim), nullable=True
+        Embedding(get_settings().embedding_dim), nullable=True, deferred=True
     )
     embedding_model: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

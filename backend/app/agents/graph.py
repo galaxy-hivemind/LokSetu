@@ -12,11 +12,12 @@ forge the confidence or category the policy gate relies on. The gate itself is p
 confidence and reasoning.
 """
 
-from collections import defaultdict
-from typing import Any, TypedDict
+from __future__ import annotations
 
-from langchain_core.runnables import RunnableConfig
-from langgraph.graph import END, START, StateGraph
+from collections import defaultdict
+from functools import cache
+from typing import TYPE_CHECKING, Any, TypedDict
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -47,6 +48,9 @@ from app.observability import (
 )
 from app.schemas import ActorContext, GrievanceCreate, GrievanceOut
 from app.vector_search import Match, search_similar
+
+if TYPE_CHECKING:  # importing it for real would pull LangChain in at server start
+    from langchain_core.runnables import RunnableConfig
 
 FALLBACK_CATEGORY = "C028"  # "Complaint routed to wrong department": used when nothing matches
 # LokSetu's "problem not covered by any listed category" (see app/data/category_additions.csv).
@@ -510,7 +514,10 @@ def notify_node(state: _State, config: RunnableConfig) -> dict:
     return {"notification": message}
 
 
+@cache  # built on first use: LangGraph takes about a second to import
 def _build_intake():
+    from langgraph.graph import END, START, StateGraph
+
     g = StateGraph(_State)
     for name, fn in [
         ("extract", extract_node),
@@ -527,7 +534,10 @@ def _build_intake():
     return g.compile()
 
 
+@cache
 def _build_submit():
+    from langgraph.graph import END, START, StateGraph
+
     g = StateGraph(_State)
     for name, fn in [
         ("retrieve", retrieve_node),
@@ -550,10 +560,6 @@ def _build_submit():
     return g.compile()
 
 
-INTAKE_GRAPH = _build_intake()
-SUBMIT_GRAPH = _build_submit()
-
-
 # ---------------------------------------------------------------- entry points
 
 
@@ -573,7 +579,7 @@ def run_intake(db: Session, body: IntakeIn) -> IntakeOut:
         # Trace input/output is what a reviewer needs at a glance: the citizen's message in,
         # the agent's reply out.
         annotate(input=trace_text(redacted))
-        state = INTAKE_GRAPH.invoke(
+        state = _build_intake().invoke(
             {
                 "user_text": user_text,
                 "redacted_text": redacted,
@@ -623,7 +629,7 @@ def run_submit(db: Session, body: SubmitIn) -> SubmitOut:
         ),
     ):
         annotate(input=trace_text(redacted))
-        state = SUBMIT_GRAPH.invoke(
+        state = _build_submit().invoke(
             {
                 "user_text": body.original_text,
                 "redacted_text": redacted,
