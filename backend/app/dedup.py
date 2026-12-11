@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app import audit
 from app.agents import text as T
@@ -66,7 +66,9 @@ def find_duplicates(db: Session, g: Grievance) -> list[DuplicateMatch]:
     window = timedelta(days=s.dedup_window_days)
     created = as_utc(g.created_at)
     rows = db.scalars(
-        select(Grievance).where(
+        select(Grievance)
+        .options(undefer(Grievance.embedding))
+        .where(
             Grievance.id != g.id,
             Grievance.category_id == g.category_id,
             Grievance.taluka == g.taluka,

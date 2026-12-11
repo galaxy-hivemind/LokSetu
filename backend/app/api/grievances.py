@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app import actions, auth, refs
 from app.audit import AuditError
 from app.auth import CurrentUser
+from app.config import demo_sign_in_enabled
 from app.db import get_db
 from app.lifecycle import PolicyViolation, TransitionError
 from app.models import (
@@ -49,6 +50,9 @@ def _out(g: Grievance, user: CurrentUser) -> GrievanceOut:
     if g.identity_hiding and not auth.can_see_identity(user, g):
         out.citizen_name = "[hidden: identity-protected category]" if g.citizen_name else None
         out.citizen_contact = "[hidden]" if g.citizen_contact else None
+    elif demo_sign_in_enabled() and g.citizen_contact and not g.citizen_contact.startswith("demo"):
+        # One-click demo sign-in means anyone can open this: never show a whole phone number.
+        out.citizen_contact = f"••••••{g.citizen_contact[-2:]}"
     return out
 
 

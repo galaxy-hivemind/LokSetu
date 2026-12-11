@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from sqlalchemy import Float, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app.db import is_postgres
 from app.embeddings import Embedder, get_embedder
@@ -53,7 +53,7 @@ def search_similar(
         )
         return [Match(case=row[0], similarity=round(1.0 - float(row[1]), 4)) for row in rows]
 
-    cases = db.scalars(stmt).all()
+    cases = db.scalars(stmt.options(undefer(HistoryCase.embedding))).all()
     if not cases:
         return []
     matrix = np.asarray([c.embedding for c in cases], dtype=np.float32)

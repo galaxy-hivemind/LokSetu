@@ -19,7 +19,8 @@ export function OfficerConsole() {
   const [depts, setDepts] = useState<{ department_id: string; department_name: string }[]>([]);
   // A link like /officer?q=LS-2026-000007 opens the queue already searching, on the "All" tab.
   const initialQ = useSearchParams().get("q") ?? "";
-  const [tab, setTab] = useState(initialQ ? "all" : "review");
+  // null until the officer picks one: "Needs review" when it has cases, otherwise "Open".
+  const [picked, setTab] = useState<string | null>(initialQ ? "all" : null);
   const [sort, setSort] = useState<Sort>("priority");
   const [q, setQ] = useState(initialQ);
   const [selected, setSelected] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export function OfficerConsole() {
   }, []);
 
   const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.id, rows.filter(t.match).length])), [rows]);
+  const tab = picked ?? (counts.review ? "review" : "open");
   const visible = useMemo(() => rows.filter((TABS.find((t) => t.id === tab) ?? TABS[0]).match), [rows, tab]);
 
   return (

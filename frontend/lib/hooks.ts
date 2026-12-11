@@ -53,8 +53,8 @@ export function usePoll<T>(fetcher: () => Promise<T>, intervalMs = 0): Polled<T>
   return { ...state, reload: () => setTick((t) => t + 1) };
 }
 
-/** Counts up to `target` slowly. Shows the final value straight away for reduced motion. */
-export function useCountUp(target: number, ms = 1600): number {
+/** Counts up to `target` quickly. Shows the final value straight away for reduced motion. */
+export function useCountUp(target: number, ms = 500): number {
   const [value, setValue] = useState(0);
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

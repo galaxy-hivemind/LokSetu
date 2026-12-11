@@ -186,10 +186,10 @@ body {
   50% { transform: translateY(-3px); }
 }
 
-.rise { animation: rise 1100ms var(--ease-calm) both; animation-delay: var(--d, 0ms); }
-.fade { animation: fade 1500ms var(--ease-soft) both; animation-delay: var(--d, 0ms); }
-.grow { transform-origin: left; animation: grow 1500ms var(--ease-calm) both; animation-delay: var(--d, 300ms); }
-.slide-in { animation: slide-in 900ms var(--ease-calm) both; }
+.rise { animation: rise 420ms var(--ease-calm) both; animation-delay: calc(var(--d, 0ms) * 0.25); }
+.fade { animation: fade 400ms var(--ease-soft) both; animation-delay: calc(var(--d, 0ms) * 0.25); }
+.grow { transform-origin: left; animation: grow 600ms var(--ease-calm) both; animation-delay: var(--d, 300ms); }
+.slide-in { animation: slide-in 300ms var(--ease-calm) both; }
 .breathe::after {
   content: "";
   position: absolute;

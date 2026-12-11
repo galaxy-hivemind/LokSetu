@@ -64,8 +64,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           done(null, null);
         });
     } else {
+      // Show the page straight away with the remembered profile; the server check follows.
+      const cached = session.staff;
+      if (cached) queueMicrotask(() => done(JSON.parse(cached) as User, null));
       api<User>("/auth/me")
-        .then((u) => done(u, null))
+        .then((u) => {
+          session.remember(u, portal);
+          done(u, null);
+        })
         .catch(() => {
           session.clear(portal);
           done(null, null);
@@ -89,6 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: { username, password, portal: portal === "citizen" ? undefined : portal },
       });
       session.set(out.access_token, portal);
+      session.remember(out.user, portal);
       setUser(out.user);
       return out.user;
     },
@@ -106,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (username: string) => {
       const out = await api<StaffToken>("/auth/demo/staff", { method: "POST", body: { username, portal } });
       session.set(out.access_token, portal);
+      session.remember(out.user, portal);
       setUser(out.user);
       return out.user;
     },

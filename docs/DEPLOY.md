@@ -28,6 +28,10 @@ DATABASE_URL='<neon string>' DEMO_PASSWORD='<a password you choose>' uv run pyth
 
 It needs `GEMINI_API_KEY` in your `.env`. The accounts are `admin`, `supervisor`, `ai-agent` and `officer.d001` to `officer.d020`, all with that password. To also load the three demo scenarios, add `DEMO_MODE=true` and run `uv run python -m app.demo seed` against the same database.
 
+### A full district for judging (optional)
+
+`DATABASE_URL='<neon string>' uv run python -m app.demo_bulk` adds 240 clearly marked demo cases across all departments and talukas. Open cases age past their deadlines, so on the day run it with `--remove` and then again without.
+
 ## 3. API (Vercel project 1)
 
 1. At https://vercel.com choose **Add New, Project**, import `galaxy-hivemind/LokSetu`, and set **Root Directory** to `backend`. Framework preset: Other.

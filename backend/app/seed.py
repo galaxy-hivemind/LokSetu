@@ -86,6 +86,9 @@ def load_category_additions(db: Session) -> int:
 
 
 def _merge_categories(db: Session, rows: list[dict]) -> int:
+    # Load the existing rows in one query; `merge` then finds them without a query per row.
+    ids = [r["category_id"] for r in rows]
+    existing = db.scalars(select(Category).where(Category.category_id.in_(ids))).all()  # noqa: F841
     for r in rows:
         db.merge(
             Category(
