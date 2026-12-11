@@ -302,9 +302,7 @@ def _alert(db: Session, g: Grievance, age: float, now) -> None:
 
 
 def remove(db: Session) -> int:
-    ids = list(
-        db.scalars(select(Grievance.id).where(Grievance.citizen_contact.like(f"{MARK}%")))
-    )
+    ids = list(db.scalars(select(Grievance.id).where(Grievance.citizen_contact.like(f"{MARK}%"))))
     if ids:
         for model in (Alert, AuditLog, NotificationOutbox):
             db.execute(delete(model).where(model.grievance_id.in_(ids)))
